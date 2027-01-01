@@ -1,6 +1,5 @@
 // Loads games from chess.com and reviews from the cloud job, and keeps everything in the browser's database.
 import { API, addGames, fromPgnList, longId, months as allMonths, toRecord, isMe } from './games.js';
-import { TIME_CONTROL } from './config.js';
 import { parseGame } from './review.js';
 
 const open = new Promise((ok, no) => {
@@ -14,7 +13,7 @@ export const put = (s, k, v) => tx(s, 'readwrite', o => o.put(v, k));
 const all = async s => { try { const [k, v] = await Promise.all([tx(s, 'readonly', o => o.getAllKeys()), tx(s, 'readonly', o => o.getAll())]); return k.map((x, i) => [x, v[i]]); } catch { return []; } };
 
 const json = async (url, opt) => { const r = await fetch(url, opt); if (!r.ok) throw Object.assign(new Error(`${r.status}`), { status: r.status }); return r.json(); };
-export const db = { games: [], byId: new Map(), reviews: {}, solved: new Set(), solvedAt: new Map(), cloud: new Set(), cloudUpdated: null, renamed: new Map() };
+export const db = { games: [], byId: new Map(), reviews: {}, solved: new Set(), solvedAt: new Map(), cloud: new Set(), cloudUpdated: null, renamed: new Map(), waiting: 0 };
 function index(lists) { for (const g of lists.flat()) if (g.opening === 'Undefined') g.opening = '';
   db.byId = new Map(lists.flat().map(g => [g.id, g])); db.games = [...db.byId.values()].sort((a, b) => b.end - a.end); }
 
@@ -34,32 +33,37 @@ async function adopt(games) {
     for (const [k, t] of db.solvedAt) if (k.startsWith(`${old}/`)) { const n = g.id + k.slice(old.length); db.solved.add(n); db.solvedAt.set(n, t); await put('solved', n, t).catch(() => {}); }
   }
 }
-// chess.com rebuilds each of its lists at most once in 30 minutes, at the moment somebody asks for it. Asking all the time
-// would only catch old copies, so a list is asked when a game may have ended, and the next one waits for the next time.
+// chess.com rebuilds each of its two lists of this month at most once in 30 minutes, at the moment somebody asks for it. The
+// stats are always up to date and tell when the last rated game ended. So a list is asked only when it has a game to bring.
+// (The list of all games with one time control is no help: it stays the same for hours.)
 const KEEP = 30.5 * 60000, stamps = () => { try { return JSON.parse(localStorage.getItem('lists')) || {}; } catch { return {}; } };
 const builtAt = r => { const m = /(\d+)-(\w{3})-(\d{4}) ([\d:]+)/.exec(r.headers.get('last-modified') || ''); return (m && Date.parse(`${m[1]} ${m[2]} ${m[3]} ${m[4]} GMT`)) || Date.now(); };
-function lists() {
-  const month = allMonths([...cache.keys()].filter(k => /\/games\//.test(k)).sort().reverse())[0], [base, inc] = TIME_CONTROL.split('+'), read = t => JSON.parse(t).games.map(toRecord).filter(Boolean);
-  return { month, all: [[`${API}/games/live/${base}/${inc || 0}`, read], [month, read], [`${month}/pgn`, fromPgnList]] };
-}
+const thisMonth = () => allMonths([...cache.keys()].filter(k => /\/games\//.test(k)).sort().reverse())[0];
+const lists = month => [[month, t => JSON.parse(t).games.map(toRecord).filter(Boolean)], [`${month}/pgn`, fromPgnList]];
 // When the next list can be rebuilt. In the past: one is ready now.
-export const nextLook = () => { const s = stamps(); return Math.min(...lists().all.map(([url]) => (s[url] || 0) + KEEP)); };
-// True when something new came in.
-export async function checkNew() {
-  if (!ready) return false;
-  const ids = new Set(db.byId.keys()), { month, all: L } = lists();
-  for (const [url, read] of L) {
+export const nextLook = () => { const s = stamps(); return Math.min(...lists(thisMonth()).map(([url]) => (s[url] || 0) + KEEP)); };
+const lastPlayed = async () => { try { return Math.max(0, ...Object.values(await json(`${API}/stats`, { cache: 'no-store' })).map(x => x?.last?.date || 0)); } catch { return null; } };
+let asking = null;
+// True when something new came in. db.waiting is the end time of a game that chess.com has not put in a list yet, or 0.
+export const checkNew = () => (ready ? (asking ||= ask().finally(() => { asking = null; })) : Promise.resolve(false));
+async function ask() {
+  const month = thisMonth(), before = db.byId.size, last = await lastPlayed();
+  const newest = () => Math.max(0, ...[...cache.values()].flatMap(m => m.games.map(g => g.end))), behind = () => (last > newest() + 5 ? last : 0);
+  db.waiting = behind();
+  // Unrated games are not in the stats, so a list that was not read for two hours is asked anyway.
+  if (last !== null && !db.waiting && Date.now() - (cache.get(month)?.at || 0) < 2 * 3600000) return false;
+  if (db.waiting && Date.now() / 1000 - db.waiting < 15) return false; // give chess.com a moment to store the game
+  for (const [url, read] of lists(month)) {
     if (Date.now() < (stamps()[url] || 0) + KEEP) continue;
     let got = [], at = 0;
     try { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok && r.status !== 404) continue; at = builtAt(r); if (r.ok) got = read(await r.text()); } catch { continue; }
     try { localStorage.setItem('lists', JSON.stringify({ ...stamps(), [url]: at })); } catch { /* private window: it just asks more often */ }
     await adopt(got);
     cache.set(month, { at: Date.now(), games: addGames(cache.get(month)?.games || [], got, db.games) }); await put('months', month, cache.get(month)).catch(() => {});
-    reindex();
-    if ([...db.byId.keys()].some(k => !ids.has(k))) return true;
-    if (Date.now() - at < 60000) return false; // just built, so there is nothing new
+    reindex(); db.waiting = behind();
+    if (!db.waiting) break;
   }
-  return false;
+  return db.byId.size > before;
 }
 
 export async function load(onChange, onStatus) {

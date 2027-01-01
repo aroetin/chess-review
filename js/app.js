@@ -17,6 +17,10 @@ function tcFilter() {
   return `<select data-f="tc" aria-label="Time control">${option('', `All time controls (${db.games.length})`, state.tc)}${Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, c]) => option(k, `${tcName(k)} (${c})`, state.tc)).join('')}</select>`;
 }
 
+const clock = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+// chess.com knows a game has ended long before its list of games has it.
+const waitingText = () => (db.waiting ? `Your game that ended at ${clock(db.waiting * 1000)} is on its way. chess.com ${nextLook() > Date.now() ? `renews its list of games at ${clock(nextLook() + 59000)}` : 'is renewing its list of games now'}, and then it shows up here by itself. In a hurry? Copy the PGN on chess.com and use "Add a game".` : '');
+
 const openingOf = g => g.opening || db.reviews[g.id]?.opening.slice(4) || '';
 
 // Insights look at the last 90 days unless there is too little to see.
@@ -31,7 +35,7 @@ function gamesView() {
   app.innerHTML = `<div class="lead"><div><h1>${esc(USER)}${latest ? `, ${latest.rating}` : ''}</h1><p class="dim">${db.games.length ? `${own.length} games, ${done.length} reviewed.` : ''}${leak ? ` Your biggest leak: <a href="#/insights">${leak.title.toLowerCase()}</a>.` : ''}${db.cloudUpdated ? ` Cloud reviews last updated ${new Date(db.cloudUpdated).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : ''}</p></div>
       <div class="row">${X.n >= 5 ? '<a class="btn" href="#/plan">Today\'s training</a>' : ''}<button class="btn" type="button" data-ask>Check for new games</button><a class="btn" href="#/add">Add a game</a>${b ? '<button class="btn" type="button" data-batch="stop">Stop</button>' : todo ? `<button class="btn main" type="button" data-batch="go">Review newest ${Math.min(20, todo)}</button>` : ''}</div></div>
     ${b ? `<div class="notice" style="margin-bottom:1rem"><div class="row between"><span id="btext">Reviewing game ${b.i} of ${b.n}</span></div><div class="bar" style="margin-top:.5rem"><i id="bbar"></i></div></div>` : ''}
-    ${state.status ? `<div class="notice" style="margin-bottom:1rem" role="status">${esc(state.status)}</div>` : ''}
+    ${state.status || waitingText() ? `<div class="notice" style="margin-bottom:1rem" role="status">${esc(state.status || waitingText())}</div>` : ''}
     <div id="latest"></div><div class="filters row">${tcFilter()}<select data-f="side" aria-label="Colour">${option('', 'Both colours', state.side)}${option('w', 'White', state.side)}${option('b', 'Black', state.side)}</select><select data-f="res" aria-label="Result">${option('', 'All results', state.res)}${option('1', 'Won', state.res)}${option('0.5', 'Drawn', state.res)}${option('0', 'Lost', state.res)}</select><input data-f="q" type="search" placeholder="Opponent or opening" aria-label="Search opponent or opening" value="${esc(state.q)}"></div><div id="list"></div>`;
   latestCard(own.find(g => db.reviews[g.id])); rows();
 }
@@ -84,7 +88,7 @@ app.addEventListener('input', e => { const f = e.target.dataset.f; if (!f) retur
 app.addEventListener('click', e => {
   const t = e.target;
   if (t.closest('[data-more]')) { state.show += 60; rows(); }
-  else if (t.closest('[data-ask]')) ask(); else if (t.closest('[data-batch=go]')) batch(); else if (t.closest('[data-batch=stop]')) { state.batch.stop = true; t.closest('button').disabled = true; }
+  else if (t.closest('[data-ask]')) ask(); else if (t.closest('[data-batch=go]')) batch(); else if (t.closest('[data-batch=stop]')) { state.batch.stop = state.stopped = true; t.closest('button').disabled = true; }
   else if (!t.closest('a') && t.closest('tr[data-id]')) location.hash = `#/game/${t.closest('tr').dataset.id}`;
 });
 const snd = $('#sound'), paint = () => { snd.innerHTML = sound.get() ? ICON.on : ICON.off; snd.setAttribute('aria-pressed', sound.get()); snd.title = sound.get() ? 'Turn move sounds off' : 'Turn move sounds on'; };
@@ -97,22 +101,20 @@ route();
 // Games from the last two days are reviewed right away, so a game just played is ready to look at.
 const reviewFresh = () => {
   const fresh = db.games.filter(g => g.me && !db.reviews[g.id] && g.end > Date.now() / 1000 - 2 * 86400).slice(0, 5);
-  if (fresh.length && !state.batch && tab() !== 'game') batch(fresh);
+  if (fresh.length && !state.batch && !state.stopped && tab() !== 'game') batch(fresh);
 };
 load(refresh, (s, warn) => { state.status = s; state.warn = !!warn; refresh(); }).then(reviewFresh);
-// An open tab keeps up: it looks when you come back to it, and now and then while you are waiting on it.
+// An open tab keeps up: while you look at it, it asks every 15 seconds whether you finished a game.
 let looked = Date.now();
 async function look() {
-  looked = Date.now(); const found = await checkNew();
-  if (found) { state.status = ''; refresh(); } reviewFresh(); return found;
+  looked = Date.now(); const was = db.waiting, found = await checkNew();
+  if (found || db.waiting) state.status = ''; if (found) state.stopped = false; if (found || db.waiting !== was) refresh(); reviewFresh(); return found;
 }
-const back = () => { if (!document.hidden && Date.now() - looked > 60000) look(); };
+const back = () => { if (!document.hidden && Date.now() - looked > 5000) look(); };
 addEventListener('focus', back); document.addEventListener('visibilitychange', back);
-setInterval(() => { if (!document.hidden && document.hasFocus() && Date.now() - looked > 300000) look(); }, 30000);
+setInterval(() => { if (!document.hidden && Date.now() - looked > 14000) look(); }, 5000);
 async function ask() {
-  const t = nextLook(); state.status = 'Asking chess.com'; gamesView();
-  if (await look()) return;
-  const next = Math.max(t, nextLook());
-  state.status = `No new game on chess.com yet.${next > Date.now() + 60000 ? ` It renews its list at ${new Date(next).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.` : ''} In a hurry? Copy the PGN on chess.com and use "Add a game".`;
+  state.status = 'Asking chess.com'; gamesView();
+  state.status = (await look()) || db.waiting ? '' : 'You have every game. chess.com shows no newer one.';
   if (tab() === 'games') gamesView();
 }
