@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { plan, sans, weekStart } from '../js/plan.js';
+import { plan, weekStart } from '../js/plan.js'; import { sans } from '../js/games.js';
 import { months } from '../js/games.js';
 import { LABELS } from '../js/review.js';
 const B = LABELS.indexOf('blunder'), ok = LABELS.indexOf('best'), now = new Date(2027, 0, 6, 12) / 1000; // a Wednesday
