@@ -1,33 +1,33 @@
 {
- "made": "01/01/2027, 17:48:01",
+ "made": "01/01/2027, 18:53:43",
  "rating": 719,
  "gamesPlayedToday": 1,
  "focus": {
   "title": "Slow development",
   "rule": "In the first ten moves, give every minor piece one move, castle, and connect the rooks before you move anything twice.",
   "unit": "winning chances lost per game, in %, lower is better",
-  "start": 12.449999999999996,
-  "thisWeek": 16.95853658536586,
-  "target": 9.337499999999997,
+  "start": 13.154545454545454,
+  "thisWeek": 18.44146341463415,
+  "target": 9.86590909090909,
   "reached": false
  },
  "next": [
-  "Tactics allowed",
-  "Free material not taken"
+  "Free material not taken",
+  "Tactics allowed"
  ],
  "average": {
   "n": 22,
   "score": 59.09090909090909,
-  "acc": 75.95454545454545,
-  "cost": 12.449999999999996,
-  "errs": 3.2272727272727275
+  "acc": 76.05454545454546,
+  "cost": 13.154545454545454,
+  "errs": 3.909090909090909
  },
  "week": {
   "n": 41,
   "score": 30.48780487804878,
-  "acc": 74.94634146341463,
-  "cost": 16.95853658536586,
-  "errs": 3.9024390243902443
+  "acc": 75.08292682926829,
+  "cost": 18.44146341463415,
+  "errs": 4.121951219512195
  },
  "lastSession": {
   "day": "Friday, 1 January 2027",
@@ -35,7 +35,7 @@
   "score": 100,
   "acc": 86.4,
   "cost": 13.7,
-  "errs": 0
+  "errs": 1
  },
  "lesson": {
   "opponent": "I_Am_Chill_Guy25",
