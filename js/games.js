@@ -16,7 +16,7 @@ export function toRecord(g) {
     w: { n: g.white.username, r: g.white.rating }, b: { n: g.black.username, r: g.black.rating },
     rating: mine.rating, opp: opp.username, oppRating: opp.rating,
     score: mine.result === 'win' ? 1 : DRAWS.has(mine.result) ? 0.5 : 0, how: mine.result === 'win' ? opp.result : mine.result,
-    opening: slug.replace(/-\d.*$/, '').replace(/\.\.\..*$/, '').replace(/-/g, ' ').trim(), pgn: g.pgn };
+    opening: slug === 'Undefined' ? '' : slug.replace(/-\d.*$/, '').replace(/\.\.\..*$/, '').replace(/-/g, ' ').trim(), pgn: g.pgn };
 }
 // "Sicilian Defense Open Najdorf" -> "Sicilian Defense": groups variations of one opening.
 export const family = o => /^(.*?\b(?:Defense|Defence|Game|Opening|Gambit|Attack|System|Countergambit)\b)/.exec((o || '').replace(':', ''))?.[1] || (o || 'Unknown').split(' ').slice(0, 3).join(' ');

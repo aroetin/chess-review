@@ -14,7 +14,8 @@ const all = async s => { try { const [k, v] = await Promise.all([tx(s, 'readonly
 
 const json = async (url, opt) => { const r = await fetch(url, opt); if (!r.ok) throw Object.assign(new Error(`${r.status}`), { status: r.status }); return r.json(); };
 export const db = { games: [], byId: new Map(), reviews: {}, solved: new Set(), cloudUpdated: null };
-function index(lists) { db.byId = new Map(lists.flat().map(g => [g.id, g])); db.games = [...db.byId.values()].sort((a, b) => b.end - a.end); }
+function index(lists) { for (const g of lists.flat()) if (g.opening === 'Undefined') g.opening = '';
+  db.byId = new Map(lists.flat().map(g => [g.id, g])); db.games = [...db.byId.values()].sort((a, b) => b.end - a.end); }
 
 export async function load(onChange, onStatus) {
   const [months, manual, local, solved] = await Promise.all(['months', 'manual', 'reviews', 'solved'].map(all));
