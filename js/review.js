@@ -199,6 +199,70 @@ function positional(before, after, m, phase, best) {
   return ['positional', 'Nothing is lost right away, but the position gets worse'];
 }
 
+// What the move does for its own side, read from the whole board. Most concrete reason first, empty when nothing stands out.
+function purpose(before, after, m) {
+  const me = m.color, was = hanging(before, me), now = hanging(after, me), name = sq => at({ ...after.get(sq), square: sq });
+  if (m.san.startsWith('O-O')) return 'brings the king to safety and the rook into play';
+  if (before.isCheck()) return 'gets out of check';
+  const safe = !now.has(m.to), got = m.captured && !before.attackers(m.to, other(me)).length;
+  if (got) return `picks up the undefended ${NAME[m.captured]} on ${m.to}`;
+  if (safe && (was.get(m.from) || 0) >= 1 && m.piece !== 'p') return `moves the ${NAME[m.piece]} out of danger`;
+  if (m.captured && VAL[m.captured] > VAL[m.piece]) return `takes the ${NAME[m.captured]} on ${m.to}`;
+  const saved = [...was].filter(([sq]) => sq !== m.from && sq !== m.to && !now.has(sq) && after.get(sq)?.color === me).sort((a, b) => b[1] - a[1])[0];
+  if (saved && saved[1] >= 2) return `protects the ${name(saved[0])}`;
+  if (safe && !after.isCheck()) {
+    const had = hanging(before, other(me)), hit = [...hanging(after, other(me))].filter(([sq, v]) => v >= 2 && v > (had.get(sq) || 0)).sort((a, b) => b[1] - a[1])[0];
+    if (hit) return `threatens the ${name(hit[0])}`;
+  }
+  if (m.captured) return VAL[m.captured] === VAL[m.piece] ? `trades ${NAME[m.piece]}s on ${m.to}`.replace('bishops', 'pieces').replace('knights', 'pieces') : `takes the ${NAME[m.captured]} on ${m.to}`;
+  if (after.isCheck()) return 'gives check and forces a reply';
+  if (saved) return `protects the ${name(saved[0])}`;
+  const home = me === 'w' ? '1' : '8', file = after.board().flat().filter(p => p?.type === 'p' && p.square[0] === m.to[0]);
+  if ('nb'.includes(m.piece) && m.from[1] === home) return `develops the ${NAME[m.piece]}`;
+  if (m.piece === 'r' && m.from[0] !== m.to[0] && !file.some(p => p.color === me)) return `puts the rook on the ${file.length ? 'half-open' : 'open'} ${m.to[0]} file`;
+  if (m.piece === 'p') {
+    const ahead = pieces(after, other(me)).filter(p => p.type === 'p' && Math.abs(p.square.charCodeAt(0) - m.to.charCodeAt(0)) <= 1 && (me === 'w' ? p.square[1] > m.to[1] : p.square[1] < m.to[1]));
+    if (!ahead.length) return 'pushes a passed pawn';
+    if ('de'.includes(m.to[0]) && '45'.includes(m.to[1])) return 'takes space in the centre';
+  }
+  return '';
+}
+
+// Follows the engine's line until the captures are over and nothing is left hanging, then counts who has more on the board.
+function ledger(fen, line) {
+  const c = new Chess(fen), calm = () => !c.isCheck() && ['w', 'b'].every(k => ![...hanging(c, k).values()].some(v => v >= 2));
+  let end = c.fen();
+  for (const u of line) {
+    let m; try { m = play(c, u); } catch { break; }
+    if (!m.captured || !see(c, m.to)) end = c.fen();
+    if (calm()) break;
+  }
+  const d = new Chess(end), more = { w: [], b: [] };
+  for (const t of 'qrbnp') { const n = pieces(d, 'w').filter(p => p.type === t).length - pieces(d, 'b').filter(p => p.type === t).length; more[n > 0 ? 'w' : 'b'].push(...Array(Math.abs(n)).fill(t)); }
+  const sum = l => l.reduce((n, t) => n + VAL[t], 0);
+  return { ...more, net: sum(more.w) - sum(more.b) };
+}
+const COUNT = ['', 'a', 'two', 'three', 'four', 'five'];
+const haul = l => ['q', 'r', 'b', 'n', 'p'].map(t => [t, l.filter(x => x === t).length]).filter(([, n]) => n).map(([t, n]) => `${COUNT[n] || n} ${NAME[t]}${n > 1 ? 's' : ''}`).join(', ').replace(/, ([^,]*)$/, ' and $1');
+const standing = w => (w >= 0.9 ? 'winning' : w >= 0.7 ? 'clearly better' : w >= 0.56 ? 'slightly better' : w > 0.44 ? 'about equal' : w > 0.3 ? 'slightly worse' : w > 0.1 ? 'clearly worse' : 'losing');
+
+// Where the game goes from here with good play by both sides, and what the best move would have led to.
+function outlook({ label, m, E0, E1, wBefore, wAfter, who, uci, from }) {
+  const me = m.color, foe = other(me), sign = me === 'w' ? 1 : -1, v = voice(who), you = who === 'you', s = v.s.replace(/^Your?\b/, w => w.toLowerCase()), best = E0[0], out = [];
+  if (label === 'book' || !E1[0]?.pv?.length) return '';
+  if (E1[0].mate != null) return E1[0].mate < 0 ? `${v.s} ${you ? 'have' : 'has'} a forced mate in ${-E1[0].mate}.` : BAD.has(label) ? '' : `${v.s} ${you ? 'are' : 'is'} getting mated in ${E1[0].mate} with best play.`;
+  const here = ledger(m.before, [uci, ...E1[0].pv]), net = here.net * sign, start = ledger(from, []).net * sign;
+  const say = (l, n) => `${n > 0 ? 'ahead' : 'behind'} by ${haul(l[n > 0 ? me : foe])}${l[n > 0 ? foe : me].length ? ` for ${haul(l[n > 0 ? foe : me])}` : ''}`;
+  if (net !== start) out.push(net ? `Looking ahead, ${s} end${you ? '' : 's'} up ${say(here, net)}.` : 'Looking ahead, material ends up level.');
+  if (best.pv[0] !== uci && best.mate == null) {
+    const there = ledger(m.before, best.pv), n = there.net * sign;
+    if (n - net >= 2) out.push(`After ${sanOf(m.before, best.pv[0])} ${n ? `${s} would be ${say(there, n)}` : 'material would be level'}.`);
+  }
+  const a = standing(wBefore), b = standing(wAfter), moved = a !== b && wBefore - wAfter >= 0.04;
+  out.push(moved ? `${v.s} ${you ? 'go' : 'goes'} from ${a} to ${b}.` : b === 'about equal' ? 'The game is about equal.' : `${v.s} ${you ? 'are' : 'is'} ${b}.`);
+  return out.join(' ');
+}
+
 // In a decided game winning chances hardly move, whatever you lose. This finds moves that still give away a piece and at
 // least two pawns more than the best move would have. chess.com labels those by winning chances alone.
 function giveaway(m, E0, E1, wBefore, wAfter) {
@@ -220,10 +284,11 @@ function explain(x) {
     const hold = sanOf(fenAfter, E1[0].pv[0]);
     return { tag: '', text: `A trap. Only ${hold} is a good answer; anything else drops ${v.o} from ${pct(win(E1[0]))} to ${pct(win(E1[1]))} or lower. The engine slightly prefers ${bestSan}.` };
   }
-  if (x.given) return { tag: '', text: `${wBefore < 0.5 ? `${v.s} ${who === 'you' ? 'were' : 'was'} already losing` : `${v.s} ${who === 'you' ? 'are' : 'is'} still winning`}, but this gives away more than needed: ${sanOf(fenAfter, reply.pv[0])} ${x.given.text}. Better was ${bestSan}.`, squares: x.given.squares };
+  if (x.given) return { tag: '', text: `${wBefore < 0.5 ? `${v.s} ${who === 'you' ? 'were' : 'was'} already ${standing(wBefore)}` : `${v.s} ${who === 'you' ? 'are' : 'is'} still ${standing(wAfter)}`}, but this gives away more than needed: ${sanOf(fenAfter, reply.pv[0])} ${x.given.text}. Better was ${bestSan}.`, squares: x.given.squares };
   if (!BAD.has(label)) {
-    if (label === 'best') return { tag: '', text: x.recapture ? `Takes back on ${m.to}, the best move here.` : idea ? `The best move: it ${idea.text}.` : 'The best move in the position.', squares: idea?.squares };
-    return { tag: '', text: `${label === 'excellent' ? 'Almost as strong as' : 'Solid, though a little less precise than'} ${bestSan}${idea && loss > 0.01 ? `, which ${idea.text}` : ''}.` };
+    const aim = purpose(before, after, m);
+    if (label === 'best') return { tag: '', text: x.recapture ? `Takes back on ${m.to}, the best move here.` : idea || aim ? `The best move: it ${idea?.text || aim}.` : 'The best move in the position.', squares: idea?.squares };
+    return { tag: '', text: `${aim ? `This ${aim}. ` : ''}${label === 'excellent' ? 'Almost as strong as' : 'Solid, though a little less precise than'} ${bestSan}${idea && loss > 0.01 ? `, which ${idea.text}` : ''}.` };
   }
   if (idea && x.canRetake) idea.text = `takes back on ${best.slice(2, 4)}`;
   // --- bad moves: first what goes wrong, then what was better ---
@@ -327,12 +392,14 @@ export function review(game, evals, { book = {}, me = null, clocks = [], base = 
     let spent = null, left = null;
     if (clocks[i] != null) { left = clocks[i]; spent = Math.max(0, Math.round((clk[m.color] - left + inc) * 10) / 10); clk[m.color] = left; }
     let text = ex.text;
+    // A take-back is counted from before the capture it answers.
+    const view = { label, m, E0, E1, wBefore, wAfter, who, uci, from: recapture ? prev.before : m.before };
     if (i && out[i - 1].label === 'tricky' && loss >= 0.1) text = `Walks into the trap. ${text}`;
     if (who === 'you' && (label === 'mistake' || label === 'blunder' || label === 'miss') && spent != null) {
       if (left > 60 && spent < 2) text += ` You played this in ${spent.toFixed(1)}s with ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} on the clock, so there was time to check.`;
       else if (left < 20) text += ` You had only ${Math.round(left)}s left.`;
     }
-    out.push({ ply: i, color: m.color, san: m.san, uci, label, loss, tag: ex.tag, text, squares: ex.squares || [], phase, spent, left,
+    out.push({ ply: i, color: m.color, san: m.san, uci, label, loss, tag: ex.tag, text, get ahead() { return outlook(view); }, squares: ex.squares || [], phase, spent, left,
       best: E0[0]?.pv?.[0] || null, bestSan: E0[0]?.pv?.[0] ? sanOf(m.before, E0[0].pv[0]) : '',
       // usable as a puzzle: one clear answer that was not simply played
       puzzle: ['mistake', 'miss', 'blunder'].includes(label) && gap >= 0.08 && wBefore > 0.25 });
