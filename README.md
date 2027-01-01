@@ -9,13 +9,14 @@ Free chess game review for the chess.com account set in `js/config.js`. Every mo
 
 **Run it on a PC:** `python -m http.server 8080` in this folder, then open http://localhost:8080.
 
-**How moves are judged.** Stockfish gives its three best moves for every position. The evaluation becomes a winning chance (Lichess' curve) and the label follows from the chance a move gives away:
+**How moves are judged.** Stockfish gives its three best moves for every position. The evaluation becomes points on chess.com's scale, and the label follows from the points a move gives away. The winning chances on screen use Lichess' curve.
 
 | Label | Rule |
 |---|---|
 | Best | the engine's first choice |
-| Excellent / Good / Inaccuracy / Mistake / Blunder | loses under 2 / 5.5 / 11 / 26 / more than 26 points of winning chance |
-| Brilliant | gives up a piece that cannot be won straight back, and it works |
+| Excellent / Good / Inaccuracy / Mistake / Blunder | loses under 2.5 / 5.5 / 11 / 30 / more than 30 points |
+| Mates | shortest mate is Best, up to twice as long Excellent, longer Good |
+| Brilliant | gives up a piece that cannot be won straight back, it works, and the game was not won already |
 | Great | the only move that keeps the result, and not an obvious one |
 | Miss | does not punish the opponent's mistake, or misses a forced mate |
 | Tricky | not the top choice, but only one hard to see reply holds |
