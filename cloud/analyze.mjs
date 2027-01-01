@@ -1,6 +1,6 @@
 // Daily cloud job: fetch new chess.com games, analyse them with Stockfish, save the results as JSON in data/.
 import fs from 'node:fs'; import os from 'node:os'; import { spawn } from 'node:child_process'; import { createInterface } from 'node:readline';
-import { Uci } from '../js/uci.js'; import { API, merged, months, toRecord } from '../js/games.js'; import { SITE, TIME_CONTROL, TIMEZONE } from '../js/config.js'; import { plan } from '../js/plan.js';
+import { Uci } from '../js/uci.js'; import { API, months, toRecord } from '../js/games.js'; import { SITE, TIME_CONTROL, TIMEZONE } from '../js/config.js'; import { plan } from '../js/plan.js';
 import { VERSION, analyseGame, packEvals, parseGame, parseTc, review, summarise, unpackEvals } from '../js/review.js';
 
 process.env.TZ = TIMEZONE;
@@ -34,11 +34,7 @@ async function engine() {
 
 fs.mkdirSync(new URL('evals/', dir), { recursive: true });
 const games = [];
-for (const [i, url] of months((await get(`${base}/games/archives`)).archives).entries()) {
-  const list = ((await get(url)).games || []).map(toRecord).filter(Boolean);
-  const late = i ? '' : await fetch(`${url}/pgn`, { headers: { 'User-Agent': 'chess-review (github.com/aroetin/chess-review)' } }).then(r => (r.ok ? r.text() : ''), () => '');
-  games.push(...merged(list, late));
-}
+for (const url of months((await get(`${base}/games/archives`)).archives)) games.push(...((await get(url)).games || []).map(toRecord).filter(Boolean));
 // Newest first, and the time control that matters most before the rest.
 games.sort((a, b) => (b.tc === TIME_CONTROL) - (a.tc === TIME_CONTROL) || b.end - a.end);
 const todo = games.filter(g => summary.games[g.id]?.v !== VERSION);
