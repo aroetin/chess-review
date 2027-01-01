@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { plan, weekStart } from '../js/plan.js'; import { fromPgnList, longId, merged, sans } from '../js/games.js';
+import { plan, weekStart } from '../js/plan.js'; import { addGames, fromPgnList, longId, sans } from '../js/games.js';
 import { months } from '../js/games.js';
 import { LABELS } from '../js/review.js';
 const B = LABELS.indexOf('blunder'), ok = LABELS.indexOf('best'), now = new Date(2027, 0, 6, 12) / 1000; // a Wednesday
@@ -27,6 +27,10 @@ test('a game missing from the normal list comes from the PGN list', () => {
   const text = [pgn('9f9ae69a-0617-11f2', '0-1', 'Aroetin33 won by resignation'), pgn(1, '1-0', 'Foe won on time')].join('\n\n'), [a, b] = fromPgnList(text);
   assert.deepEqual([a.id, a.me, a.score, a.how, a.cls, a.rating, a.opp, a.opening, a.end], ['9f9ae69a061711f2', 'b', 1, 'resigned', 'blitz', 734, 'Foe', 'Caro Kann Defense Exchange Variation', Date.UTC(2027, 0, 1, 19, 22, 30) / 1000]);
   assert.deepEqual([b.score, b.how], [0, 'timeout']);
-  assert.deepEqual(merged([{ id: '1', rated: false }], text).map(g => g.id), ['1', '9f9ae69a061711f2']);
-  assert.equal(longId(a.pgn), a.id); assert.equal(merged([{ id: '77', pgn: a.pgn }, { id: '1' }], text).length, 2); // same game under its short id
+  const known = { id: '1', pgn: '[Link "https://www.chess.com/game/live/1"]' }, short = { ...a, id: '77' };
+  assert.deepEqual(addGames([known], [a, b]).map(g => g.id), ['1', a.id]);
+  assert.deepEqual(addGames([known, a], [short]).map(g => g.id), ['1', '77']); // the short id replaces the long one
+  assert.deepEqual(addGames([known, short], [a]).map(g => g.id), ['1', '77']); // and an older list does not bring it back
+  assert.deepEqual(addGames([short], [known], [known, short]).map(g => g.id), ['77']); // known from another month
+  assert.equal(longId(a.pgn), a.id);
 });
