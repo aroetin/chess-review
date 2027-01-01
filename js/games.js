@@ -1,0 +1,22 @@
+// chess.com's public data -> our own game record. Used by the browser and by the cloud job.
+import { USER } from './config.js';
+export const API = `https://api.chess.com/pub/player/${USER.toLowerCase()}`;
+const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
+export const isMe = n => (n || '').toLowerCase() === USER.toLowerCase();
+
+export function toRecord(g) {
+  if (g.rules !== 'chess' || !g.pgn) return null;
+  const id = String(g.url || '').split('/').pop();
+  if (!/^\w+$/.test(id)) return null;
+  const me = isMe(g.white?.username) ? 'w' : isMe(g.black?.username) ? 'b' : null;
+  if (!me || !/\d\. /.test(g.pgn.split(/\n\s*\n/).pop())) return null; // no moves played
+  const mine = me === 'w' ? g.white : g.black, opp = me === 'w' ? g.black : g.white;
+  const slug = /openings\/([^"?#]+)/.exec(g.eco || g.pgn.match(/\[ECOUrl "([^"]+)"/)?.[1] || '')?.[1] || '';
+  return { id, url: g.url, end: g.end_time, tc: g.time_control, cls: g.time_class, rated: !!g.rated, me,
+    w: { n: g.white.username, r: g.white.rating }, b: { n: g.black.username, r: g.black.rating },
+    rating: mine.rating, opp: opp.username, oppRating: opp.rating,
+    score: mine.result === 'win' ? 1 : DRAWS.has(mine.result) ? 0.5 : 0, how: mine.result === 'win' ? opp.result : mine.result,
+    opening: slug.replace(/-\d.*$/, '').replace(/\.\.\..*$/, '').replace(/-/g, ' ').trim(), pgn: g.pgn };
+}
+// "Sicilian Defense Open Najdorf" -> "Sicilian Defense": groups variations of one opening.
+export const family = o => /^(.*?\b(?:Defense|Defence|Game|Opening|Gambit|Attack|System|Countergambit)\b)/.exec((o || '').replace(':', ''))?.[1] || (o || 'Unknown').split(' ').slice(0, 3).join(' ');
