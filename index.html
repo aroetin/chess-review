@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.chess.com; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src 'self'">
+<title>Scoresheet, chess game review</title>
+<meta name="theme-color" content="#2456B8">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="vendor/chessground.base.css">
+<link rel="stylesheet" href="vendor/chessground.cburnett.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/games"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 21h11v-2c-2-2-2.600-4.500-2-7.500.7-3.700-.8-7-5-8L10.500 2 9 4 5 8.500l1 3L9 11l1.500-.5C10 13 7.500 15 7 19z"/></svg>Scoresheet</a>
+  <nav aria-label="Main">
+    <a href="#/games" data-tab="games">Games</a>
+    <a href="#/insights" data-tab="insights">Insights</a>
+    <a href="#/practice" data-tab="practice">Practice</a>
+  </nav>
+  <button class="icon" id="sound" type="button" aria-label="Move sounds"></button>
+</header>
+<main id="app" tabindex="-1"></main>
+<div id="tip" role="status" hidden></div>
+<noscript>This page needs JavaScript to analyse games.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
