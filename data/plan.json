@@ -1,0 +1,50 @@
+{
+ "made": "01/01/2027, 17:02:37",
+ "rating": 711,
+ "gamesPlayedToday": 0,
+ "focus": {
+  "title": "Slow development",
+  "rule": "In the first ten moves, give every minor piece one move, castle, and connect the rooks before you move anything twice.",
+  "unit": "winning chances lost per game, in %, lower is better",
+  "start": 13.399999999999999,
+  "thisWeek": 18.077500000000008,
+  "target": 10.049999999999999,
+  "reached": false
+ },
+ "next": [
+  "Tactics allowed",
+  "Endgame technique"
+ ],
+ "average": {
+  "n": 22,
+  "score": 59.09090909090909,
+  "acc": 75.95454545454545,
+  "cost": 13.399999999999999,
+  "errs": 3.5
+ },
+ "week": {
+  "n": 40,
+  "score": 28.749999999999996,
+  "acc": 74.66,
+  "cost": 18.077500000000008,
+  "errs": 4.475
+ },
+ "lastSession": {
+  "day": "Thursday, 31 December 2026",
+  "n": 12,
+  "score": 25,
+  "acc": 76.18333333333335,
+  "cost": 25.549999999999997,
+  "errs": 5.25
+ },
+ "lesson": {
+  "opponent": "W2A",
+  "result": 0,
+  "move": 23,
+  "link": "https://aroetin.github.io/chess-review/#/game/191348498012/44"
+ },
+ "links": {
+  "plan": "https://aroetin.github.io/chess-review/#/plan",
+  "puzzles": "https://aroetin.github.io/chess-review/#/practice"
+ }
+}
