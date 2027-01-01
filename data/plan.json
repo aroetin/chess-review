@@ -1,13 +1,13 @@
 {
- "made": "01/01/2027, 21:27:40",
+ "made": "01/01/2027, 22:35:46",
  "rating": 743,
- "gamesPlayedToday": 4,
+ "gamesPlayedToday": 7,
  "focus": {
   "title": "Slow development",
   "rule": "In the first ten moves, give every minor piece one move, castle, and connect the rooks before you move anything twice.",
   "unit": "winning chances lost per game, in %, lower is better",
   "start": 13.154545454545454,
-  "thisWeek": 17.588636363636365,
+  "thisWeek": 17.276595744680854,
   "target": 9.86590909090909,
   "reached": false
  },
@@ -20,28 +20,28 @@
   "score": 59.09090909090909,
   "acc": 76.05454545454546,
   "cost": 13.154545454545454,
-  "errs": 3.9545454545454546
+  "errs": 4.181818181818182
  },
  "week": {
-  "n": 44,
-  "score": 35.22727272727273,
-  "acc": 75.60454545454546,
-  "cost": 17.588636363636365,
-  "errs": 4.113636363636363
+  "n": 47,
+  "score": 36.17021276595745,
+  "acc": 75.53829787234044,
+  "cost": 17.276595744680854,
+  "errs": 4.382978723404255
  },
  "lastSession": {
   "day": "Friday, 1 January 2027",
-  "n": 4,
-  "score": 100,
-  "acc": 83.65,
-  "cost": 7.875,
-  "errs": 2.25
+  "n": 7,
+  "score": 78.57142857142857,
+  "acc": 79.75714285714285,
+  "cost": 9.942857142857145,
+  "errs": 2.4285714285714284
  },
  "lesson": {
-  "opponent": "Loarre1",
-  "result": 1,
-  "move": 21,
-  "link": "https://aroetin.github.io/chess-review/#/game/191548687840/41"
+  "opponent": "Upadhyaya4",
+  "result": 0,
+  "move": 38,
+  "link": "https://aroetin.github.io/chess-review/#/game/191559092474/74"
  },
  "links": {
   "plan": "https://aroetin.github.io/chess-review/#/plan",
