@@ -45,7 +45,7 @@ test('losing a piece in a lost game is a mistake, although it hardly changes the
 test('walking into mate in a lost game is a blunder, and equal moves are named', () => {
   // Two legal moves, equally good; after Rd7+ the king steps into Bd4 mate instead of blocking with the rook.
   const g = parseGame('[SetUp "1"]\n[FEN "8/7R/b1r3p1/p1k2pN1/P1p1p3/2P1B1P1/5P1P/6K1 b - - 2 35"]\n\n35... Kd5 36. Rd7+ Ke5 37. Bd4# 1-0'), l = (cp, mate, ...pv) => ({ cp, mate, pv });
-  const r = review(g, [[l(-621, null, 'c5d5'), l(-628, null, 'c5d6')], [l(640, null, 'h7a7')], [l(-613, null, 'c6d6'), l(null, -1, 'd5e5')], [l(null, 1, 'e3d4')], [l(null, 0)]], { me: 'w' }).moves;
+  const r = review(g, [[l(-621, null, 'c5d5'), l(-657, null, 'c5d6')], [l(640, null, 'h7a7')], [l(-613, null, 'c6d6'), l(null, -1, 'd5e5')], [l(null, 1, 'e3d4')], [l(null, 0)]], { me: 'w' }).moves;
   assert.equal(r[0].label, 'best'); assert.match(r[0].text, /Kd6 was about as good/);
   assert.equal(r[2].label, 'blunder'); assert.match(r[2].text, /mate in one: Bd4#\. Better was Rd6/);
 });
