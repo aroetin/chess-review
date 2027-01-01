@@ -6,13 +6,14 @@ import { live } from './engine.js';
 import { $, Board, badge, date, esc, knock } from './ui.js';
 import { book } from './view-review.js';
 
-export function puzzles(games) {
+// `first`: mistake tags to put in front, so practice starts with this week's focus.
+export function puzzles(games, first = []) {
   const out = [];
-  for (const g of games) { const r = g.me && db.reviews[g.id]; if (r) r.m.forEach((m, i) => { if (m[6] && (i % 2 === 0) === (g.me === 'w')) out.push({ id: g.id, ply: i, key: `${g.id}/${i}`, loss: m[1] }); }); }
-  return out;
+  for (const g of games) { const r = g.me && db.reviews[g.id]; if (r) r.m.forEach((m, i) => { if (m[6] && (i % 2 === 0) === (g.me === 'w')) out.push({ id: g.id, ply: i, key: `${g.id}/${i}`, loss: m[1], top: first.includes(m[2]) }); }); }
+  return out.sort((a, b) => b.top - a.top);
 }
-export function practiceView(root, games, id, ply) {
-  const all = puzzles(games), open = all.filter(p => !db.solved.has(p.key)), one = id ? { id, ply: +ply, key: `${id}/${ply}` } : open[0];
+export function practiceView(root, games, id, ply, first) {
+  const all = puzzles(games, first), open = all.filter(p => !db.solved.has(p.key)), one = id ? { id, ply: +ply, key: `${id}/${ply}` } : open[0];
   let dead = false, board;
   if (!one) { root.innerHTML = `<div class="sheet empty"><h1>${all.length ? 'All solved' : 'Nothing to practise yet'}</h1><p>${all.length ? `You solved all ${all.length} positions from your reviewed games. New ones appear as more games are reviewed.` : 'When a game is reviewed, positions where you missed a clearly better move land here as puzzles.'}</p><a class="btn main" href="#/games">Go to your games</a></div>`; return { waiting: !all.length }; }
   if (!db.byId.has(one.id)) { root.innerHTML = '<div class="sheet empty"><h1>Loading your games</h1></div>'; return { waiting: true }; }
@@ -42,7 +43,7 @@ export function practiceView(root, games, id, ply) {
     }
     $('#hint', root).onclick = () => { hints++; if (hints === 1) { say(`<p>Look at the ${{ p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }[new Chess(fen).get(best.slice(0, 2)).type]} on ${best.slice(0, 2)}.</p>`); board.show(fen, { hint: best.slice(0, 2) }); } else { say(`<p>It goes to ${best.slice(2, 4)}.</p>`); board.show(fen, { arrows: [[best, 'green']] }); } };
     $('#show', root).onclick = () => { board.show(fen, { arrows: [[best, 'green']], free: false }); say(`<p>The answer is <b>${esc(was.bestSan)}</b>. ${esc(was.text)}</p><p class="dim small">This one stays in your stack, so it comes back later.</p>`); end(); };
-    $('#next', root).onclick = () => { const rest = puzzles(games).filter(p => !db.solved.has(p.key)), i = rest.findIndex(p => p.key === one.key), n = rest[i + 1] || rest.find(p => p.key !== one.key) || rest[0]; location.hash = n ? `#/practice/${n.key}` : '#/practice'; };
+    $('#next', root).onclick = () => { const rest = puzzles(games, first).filter(p => !db.solved.has(p.key)), n = rest.find(p => p.key !== one.key) || rest[0]; location.hash = n ? `#/practice/${n.key}` : '#/practice'; };
   })();
   return { destroy() { dead = true; board?.destroy(); } };
 }

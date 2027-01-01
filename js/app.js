@@ -4,6 +4,7 @@ import { addPgn, db, load } from './store.js';
 import { insights } from './insights.js';
 import { reviewView, runReview } from './view-review.js';
 import { insightsView } from './view-insights.js';
+import { currentPlan, planView } from './view-plan.js';
 import { practiceView, puzzles } from './view-practice.js';
 import { $, ICON, META, miniBoard, badge, date, esc, hideTip, sound, tcName } from './ui.js';
 
@@ -22,7 +23,7 @@ function gamesView() {
   const list = chosen(), own = list.filter(g => g.me), done = own.filter(g => db.reviews[g.id]), latest = own.find(g => g.rating && g.rated), X = insights(own, db.reviews), todo = own.length - done.length, b = state.batch;
   const leak = X.n && X.leaks[0]?.me > 1 ? X.leaks[0] : null;
   app.innerHTML = `<div class="lead"><div><h1>${esc(USER)}${latest ? `, ${latest.rating}` : ''}</h1><p class="dim">${db.games.length ? `${own.length} games, ${done.length} reviewed.` : ''}${leak ? ` Your biggest leak: <a href="#/insights">${leak.title.toLowerCase()}</a>.` : ''}${db.cloudUpdated ? ` Cloud reviews last updated ${new Date(db.cloudUpdated).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : ''}</p></div>
-      <div class="row"><a class="btn" href="#/add">Add a game</a>${b ? '<button class="btn" type="button" data-batch="stop">Stop</button>' : todo ? `<button class="btn main" type="button" data-batch="go">Review newest ${Math.min(20, todo)}</button>` : ''}</div></div>
+      <div class="row">${X.n >= 5 ? '<a class="btn" href="#/plan">Today\'s training</a>' : ''}<a class="btn" href="#/add">Add a game</a>${b ? '<button class="btn" type="button" data-batch="stop">Stop</button>' : todo ? `<button class="btn main" type="button" data-batch="go">Review newest ${Math.min(20, todo)}</button>` : ''}</div></div>
     ${b ? `<div class="notice" style="margin-bottom:1rem"><div class="row between"><span id="btext">Reviewing game ${b.i} of ${b.n}</span></div><div class="bar" style="margin-top:.5rem"><i id="bbar"></i></div></div>` : ''}
     ${state.status ? `<div class="notice" style="margin-bottom:1rem" role="status">${esc(state.status)}</div>` : ''}
     <div id="latest"></div><div class="filters row">${tcFilter()}<select data-f="side" aria-label="Colour">${option('', 'Both colours', state.side)}${option('w', 'White', state.side)}${option('b', 'Black', state.side)}</select><select data-f="res" aria-label="Result">${option('', 'All results', state.res)}${option('1', 'Won', state.res)}${option('0.5', 'Drawn', state.res)}${option('0', 'Lost', state.res)}</select><input data-f="q" type="search" placeholder="Opponent or opening" aria-label="Search opponent or opening" value="${esc(state.q)}"></div><div id="list"></div>`;
@@ -59,18 +60,18 @@ async function batch() {
     catch (e) { state.status = `The review stopped: ${e.message}`; break; }
     if (b.stop) break;
   }
-  state.batch = null; if (on()) gamesView(); else if (tab() === 'insights') route();
+  state.batch = null; if (on()) gamesView(); else if (['insights', 'plan'].includes(tab())) route();
 }
 
 const parts = () => location.hash.replace(/^#\//, '').split('/');
-const tab = () => ({ insights: 'insights', practice: 'practice', game: 'game', add: 'add' })[parts()[0]] || 'games';
+const tab = () => ({ insights: 'insights', practice: 'practice', plan: 'plan', game: 'game', add: 'add' })[parts()[0]] || 'games';
 function route() {
   view?.destroy?.(); view = null; hideTip();
   const [, a, b] = parts(), t = tab(); app.dataset.tab = t;
   document.querySelectorAll('nav a').forEach(x => (x.dataset.tab === (t === 'game' || t === 'add' ? 'games' : t) ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
   const fresh = document.createElement('div');
   if (t === 'games') gamesView(); else if (t === 'add') addView();
-  else { app.replaceChildren(fresh); view = t === 'game' ? reviewView(fresh, a, b === undefined ? undefined : +b) : t === 'practice' ? practiceView(fresh, chosen(), a, b) : insightsView(fresh, chosen(), tcFilter()); }
+  else { app.replaceChildren(fresh); view = t === 'game' ? reviewView(fresh, a, b === undefined ? undefined : +b) : t === 'practice' ? practiceView(fresh, chosen(), a, b, currentPlan(chosen()).focus?.tags) : t === 'plan' ? planView(fresh, chosen()) : insightsView(fresh, chosen(), tcFilter()); }
 }
 addEventListener('hashchange', () => { route(); scrollTo(0, 0); app.focus({ preventScroll: true }); });
 app.addEventListener('input', e => { const f = e.target.dataset.f; if (!f) return; state[f] = e.target.value; state.show = 40; if (f === 'tc') route(); else rows(); });
@@ -85,6 +86,6 @@ snd.onclick = () => { sound.set(!sound.get()); paint(); }; paint();
 
 // Redraw lists while games stream in, but never disturb an open review or puzzle.
 let queued = false;
-const refresh = () => { if (queued) return; queued = true; setTimeout(() => { queued = false; if (app.contains(document.activeElement) && document.activeElement.matches('input,select,textarea')) { if (tab() === 'games') rows(); return; } if (tab() === 'games' || tab() === 'insights' || view?.waiting) route(); }, 250); };
+const refresh = () => { if (queued) return; queued = true; setTimeout(() => { queued = false; if (app.contains(document.activeElement) && document.activeElement.matches('input,select,textarea')) { if (tab() === 'games') rows(); return; } if (tab() === 'games' || tab() === 'insights' || tab() === 'plan' || view?.waiting) route(); }, 250); };
 route();
 load(refresh, (s, warn) => { state.status = s; state.warn = !!warn; refresh(); });

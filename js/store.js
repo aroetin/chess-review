@@ -13,14 +13,14 @@ export const put = (s, k, v) => tx(s, 'readwrite', o => o.put(v, k));
 const all = async s => { try { const [k, v] = await Promise.all([tx(s, 'readonly', o => o.getAllKeys()), tx(s, 'readonly', o => o.getAll())]); return k.map((x, i) => [x, v[i]]); } catch { return []; } };
 
 const json = async (url, opt) => { const r = await fetch(url, opt); if (!r.ok) throw Object.assign(new Error(`${r.status}`), { status: r.status }); return r.json(); };
-export const db = { games: [], byId: new Map(), reviews: {}, solved: new Set(), cloudUpdated: null };
+export const db = { games: [], byId: new Map(), reviews: {}, solved: new Set(), solvedAt: new Map(), cloudUpdated: null };
 function index(lists) { for (const g of lists.flat()) if (g.opening === 'Undefined') g.opening = '';
   db.byId = new Map(lists.flat().map(g => [g.id, g])); db.games = [...db.byId.values()].sort((a, b) => b.end - a.end); }
 
 export async function load(onChange, onStatus) {
   const [months, manual, local, solved] = await Promise.all(['months', 'manual', 'reviews', 'solved'].map(all));
   const cache = new Map(months), extra = manual.map(([, v]) => v);
-  db.solved = new Set(solved.map(([k]) => k));
+  db.solved = new Set(solved.map(([k]) => k)); db.solvedAt = new Map(solved);
   index([extra, ...[...cache.values()].map(m => m.games)]);
   const cloud = await json('data/summary.json', { cache: 'no-cache' }).catch(() => ({ games: {} }));
   db.cloudUpdated = cloud.updated || null;
@@ -52,7 +52,7 @@ export async function loadEvals(id) {
   if (local && local.nodes >= (db.reviews[id]?.nodes || 0)) return local;
   return (await json(`data/evals/${encodeURIComponent(id)}.json`).catch(() => null)) || local || null;
 }
-export async function solve(key) { db.solved.add(key); await put('solved', key, Date.now()).catch(() => {}); }
+export async function solve(key) { db.solved.add(key); db.solvedAt.set(key, Date.now()); await put('solved', key, Date.now()).catch(() => {}); }
 
 export async function addPgn(text) {
   const added = [];
