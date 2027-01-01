@@ -28,3 +28,17 @@ export function toRecord(g) {
 export const family = o => /^(.*?\b(?:Defense|Defence|Game|Opening|Gambit|Attack|System|Countergambit)\b)/.exec((o || '').replace(':', ''))?.[1] || (o || 'Unknown').split(' ').slice(0, 3).join(' ');
 // Moves of a PGN without clocks, numbers and result.
 export const sans = pgn => pgn.split(/\n\s*\n/).pop().replace(/\{[^}]*\}|\d+\.+|\$\d+/g, ' ').trim().split(/\s+/).filter(s => !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(s));
+// chess.com's PGN list has a new game within seconds, its normal list can lag many minutes. This reads the PGN list.
+const LOST = [[/checkmate/, 'checkmated'], [/on time/, 'timeout'], [/resignation/, 'resigned'], [/abandoned/, 'abandoned']];
+export function fromPgnList(text) {
+  return text.split(/\n\s*\n(?=\[Event )/).map(pgn => {
+    const h = Object.fromEntries([...pgn.matchAll(/^\[(\w+) "(.*)"\]/gm)].map(m => [m[1], m[2]])), end = Date.parse(`${(h.EndDate || '').replace(/\./g, '-')}T${(h.EndTime || '').slice(0, 8)}Z`);
+    if (!end || h.Variant) return null;
+    const t = h.TimeControl || '', [base, inc] = t.split('+').map(Number), secs = base + 40 * (inc || 0), lost = LOST.find(([re]) => re.test(h.Termination))?.[1] || 'resigned';
+    const side = (name, rating, won) => ({ username: name, rating: +rating || null, result: h.Result === '1/2-1/2' ? 'agreed' : h.Result === won ? 'win' : lost });
+    return toRecord({ rules: 'chess', pgn: pgn.trim(), url: h.Link, eco: h.ECOUrl, end_time: end / 1000, time_control: t, time_class: t.includes('/') ? 'daily' : secs < 180 ? 'bullet' : secs < 600 ? 'blitz' : 'rapid', rated: true,
+      white: side(h.White, h.WhiteElo, '1-0'), black: side(h.Black, h.BlackElo, '0-1') });
+  }).filter(Boolean);
+}
+// Both lists together. Where they overlap the normal list wins, it knows more about a game.
+export const merged = (list, pgnList) => { const have = new Set(list.map(g => g.id)); return [...list, ...fromPgnList(pgnList).filter(g => !have.has(g.id))]; };

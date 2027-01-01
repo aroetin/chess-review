@@ -1,5 +1,5 @@
 // Loads games from chess.com and reviews from the cloud job, and keeps everything in the browser's database.
-import { API, months as allMonths, toRecord, isMe } from './games.js';
+import { API, merged, months as allMonths, toRecord, isMe } from './games.js';
 import { parseGame } from './review.js';
 
 const open = new Promise((ok, no) => {
@@ -19,15 +19,16 @@ function index(lists) { for (const g of lists.flat()) if (g.opening === 'Undefin
 
 const cache = new Map(); let extra = [], ready = false; // months from chess.com, games added by hand
 const reindex = () => index([extra, ...[...cache.values()].map(m => m.games)]);
-async function fetchMonth(url) {
-  const games = (await json(url, { cache: 'no-cache' }).catch(e => { if (e.status === 404) return { games: [] }; throw e; })).games.map(toRecord).filter(Boolean);
+async function fetchMonth(url, newest) {
+  let games = (await json(url, { cache: 'no-cache' }).catch(e => { if (e.status === 404) return { games: [] }; throw e; })).games.map(toRecord).filter(Boolean);
+  if (newest) { const r = await fetch(`${url}/pgn`, { cache: 'no-cache' }).catch(() => null); if (r?.ok) games = merged(games, await r.text()); }
   cache.set(url, { at: Date.now(), games }); await put('months', url, cache.get(url)).catch(() => {});
 }
 // Looks for games played since the page was opened. True when something new came in.
 export async function checkNew() {
   if (!ready) return false;
   const n = db.byId.size;
-  try { for (const url of allMonths([...cache.keys()].sort().reverse()).slice(0, 1)) await fetchMonth(url); } catch { return false; } // offline: the next check tries again
+  try { await fetchMonth(allMonths([...cache.keys()].sort().reverse())[0], true); } catch { return false; } // offline: the next check tries again
   reindex(); return db.byId.size > n;
 }
 
@@ -51,7 +52,7 @@ export async function load(onChange, onStatus) {
       const [, y, m] = /\/(\d{4})\/(\d{2})$/.exec(url), ended = Date.UTC(+y, +m, 2), have = cache.get(url);
       if (have && have.at > ended) { n++; continue; }
       onStatus(`Fetching ${++n} of ${urls.length} months`);
-      await fetchMonth(url); reindex(); onChange();
+      await fetchMonth(url, url === urls[0]); reindex(); onChange();
     }
     onStatus(''); ready = true;
   } catch (e) { onStatus(e.status === 404 ? 'chess.com does not know this username. Check js/config.js.' : 'Could not reach chess.com. Showing the games saved on this device.', true); }
