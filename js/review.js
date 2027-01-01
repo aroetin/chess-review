@@ -1,10 +1,10 @@
 // Turns engine lines into move labels, accuracy and plain-language explanations. Pure logic: runs in the browser and in Node.
 import { Chess } from '../vendor/chess.js';
 
-export const VERSION = 2; // raise when labels change, so stored reviews are rebuilt
+export const VERSION = 3; // raise when labels change, so stored reviews are rebuilt
 export const LABELS = ['brilliant', 'great', 'best', 'excellent', 'good', 'tricky', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
-// Winning chance a move may lose before it drops a label. Fitted on chess.com's own labels, see test/chesscom.
-export const LIMITS = { excellent: 0.02, good: 0.055, inaccuracy: 0.11, mistake: 0.26 };
+// Points (see below) a move may lose before it drops a label. Fitted on chess.com's own labels, see test/chesscom.
+export const LIMITS = { excellent: 0.025, good: 0.055, inaccuracy: 0.11, mistake: 0.3 };
 export const BAD = new Set(['inaccuracy', 'mistake', 'miss', 'blunder']);
 export const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
@@ -17,6 +17,9 @@ const play = (c, uci) => c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), pr
 // Chance to win for the side to move, 0..1 (Lichess' curve, fitted on real games).
 export const winOfCp = cp => 1 / (1 + Math.exp(-0.00368208 * Math.max(-1500, Math.min(1500, cp))));
 export const win = l => (!l ? 0.5 : l.mate != null ? (l.mate > 0 ? 1 : 0) : winOfCp(l.cp));
+// chess.com's scale, used for the labels only. Its numbers equal ours near 0.00 and are about 1.75 times as large from two
+// pawns on, so there a loss of half a pawn weighs less in a level position and more once one side is ahead.
+export const points = l => { if (!l || l.mate != null) return win(l); const x = l.cp / 100; return 1 / (1 + Math.exp(-0.3 * x * (1 + 0.8 * x * x / (x * x + 1.2)))); };
 // Line for a finished game: mate 0 = side to move is checkmated.
 export const terminal = c => (c.isCheckmate() ? { cp: null, mate: 0, pv: [] } : c.isStalemate() || c.isInsufficientMaterial() ? { cp: 0, mate: null, pv: [] } : null);
 export const evalText = (l, whiteToMove) => {
@@ -30,6 +33,19 @@ export const evalText = (l, whiteToMove) => {
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const moveAccuracy = loss => clamp(103.1668 * Math.exp(-0.04354 * loss * 100) - 3.1669 + 1, 0, 100);
 
+// Winning chance (or points) a move gave away. Two searches know the answer: the one before the move, if it was among the
+// engine's top lines, and the one after it. Their average is steadier than either.
+export function moveLoss(E0, E1, uci, scale = win) {
+  const best = scale(E0[0]), seen = E0.findIndex(l => l.pv[0] === uci), after = best - (1 - scale(E1[0]));
+  return seen === 0 ? 0 : Math.max(0, seen > 0 ? (after + best - scale(E0[seen])) / 2 : after);
+}
+// With a forced mate on the board before and after the move only its length counts: as short (or, when losing, as long)
+// as possible is best, up to twice off is excellent, more is good.
+function mateLabel(a, b) {
+  if (a?.mate == null || b?.mate == null || a.mate * b.mate >= 0) return null;
+  const want = a.mate > 0 ? a.mate - 1 : -a.mate, got = Math.abs(b.mate), off = a.mate > 0 ? got / want : want / got;
+  return off <= 1 ? 'best' : off <= 2 ? 'excellent' : 'good';
+}
 // Lichess' game accuracy: mean of a volatility-weighted average and a harmonic mean.
 // wins = White's win chance (0..1) for every position; firstColor = side that made move 0.
 export function gameAccuracy(wins, losses, firstColor = 'w') {
@@ -247,13 +263,14 @@ export function review(game, evals, { book = {}, me = null, clocks = [], base = 
   const out = [], wins = [], losses = [];
   const whiteWin = i => { const stm = i < n ? moves[i].color : other(moves[n - 1].color); const w = win(evals[i]?.[0]); return stm === 'w' ? w : 1 - w; };
   for (let i = 0; i <= n; i++) wins.push(whiteWin(i));
-  let inBook = true, opening = '', bookPly = 0, prevLoss = 0;
+  let inBook = true, opening = '', bookPly = 0, prevCost = 0;
   const clk = { w: base, b: base };
   for (let i = 0; i < n; i++) {
     const m = moves[i], E0 = evals[i], E1 = evals[i + 1], uci = uciOf(m);
     const before = new Chess(m.before), after = new Chess(m.after), legal = before.moves().length;
     const wBefore = win(E0[0]), wAfter = 1 - win(E1[0]), isBest = E0[0]?.pv?.[0] === uci;
-    const loss = isBest || after.isCheckmate() ? 0 : Math.max(0, wBefore - wAfter);
+    const loss = after.isCheckmate() ? 0 : moveLoss(E0, E1, uci);
+    const cost = after.isCheckmate() ? 0 : moveLoss(E0, E1, uci, points);
     const name = book[key(m.after)];
     inBook = inBook && name !== undefined && start === undefined;
     if (inBook) { bookPly = i + 1; if (name) opening = name; }
@@ -261,7 +278,7 @@ export function review(game, evals, { book = {}, me = null, clocks = [], base = 
     const prev = moves[i - 1], recapture = m.captured && prev?.captured && prev.to === m.to;
     const grab = m.captured ? see(new Chess(m.before), m.to) : 0;
 
-    let label = isBest || after.isCheckmate() ? 'best' : Object.keys(LIMITS).find(k => loss < LIMITS[k]) || 'blunder';
+    let label = isBest || after.isCheckmate() ? 'best' : mateLabel(E0[0], E1[0]) || Object.keys(LIMITS).find(k => cost < LIMITS[k]) || 'blunder';
     let sac = null;
     if (legal === 1) label = 'forced';
     else if (inBook && loss < 0.1) label = 'book';
@@ -279,11 +296,13 @@ export function review(game, evals, { book = {}, me = null, clocks = [], base = 
       }
       // Still clearly winning without the sacrifice? Then it is just a good move.
       // Giving up only the exchange, or a move no better than calmer ones, needs to be clearly the right choice.
-      if (sac && (w2 == null || w2 < 0.93) && !m.promotion && ((sac.square === m.to && sac.g - taken >= 3) || gap >= 0.03)) label = 'brilliant';
+      if (sac && (w2 == null || w2 < 0.75) && !m.promotion && ((sac.square === m.to && sac.g - taken >= 3) || gap >= 0.03)) label = 'brilliant';
       // The only good move. Simply taking a loose piece counts only when everything else throws the game away.
-      else if (isBest && gap >= (grab >= 2 ? 0.3 : 0.08) && !recapture && !(before.isCheck() && legal <= 3) && w2 < 0.9 && wBefore > 0.15) label = 'great';
+      else if (isBest && gap >= (grab >= 2 ? 0.3 : 0.08) && !recapture && !(before.isCheck() && (legal <= 3 || !m.captured)) && w2 < 0.9 && wBefore > 0.15) label = 'great';
     }
-    if (BAD.has(label) && label !== 'inaccuracy' && wAfter >= 0.4 && (prevLoss >= 0.1 || E0[0]?.mate > 0)) label = 'miss';
+    // The opponent had just gone wrong, and this only gives (part of) that back.
+    const gift = prevCost >= 0.1, was = i ? 1 - win(evals[i - 1][0]) : 1;
+    if ((label === 'mistake' || label === 'blunder') && ((gift || E0[0]?.mate > 0) && wAfter >= 0.4 || gift && wAfter > was)) label = 'miss';
     // Trap: not the top choice, costs little, and exactly one non-obvious reply holds.
     if (['excellent', 'good', 'inaccuracy'].includes(label) && !isBest && !recapture && loss < 0.08 && E1[1] && wAfter >= 0.25 && !after.isCheck()) {
       const r = E1[0].pv[0], replies = after.moves().length, hold = win(E1[0]), rest = win(E1[1]);
@@ -304,7 +323,7 @@ export function review(game, evals, { book = {}, me = null, clocks = [], base = 
       best: E0[0]?.pv?.[0] || null, bestSan: E0[0]?.pv?.[0] ? sanOf(m.before, E0[0].pv[0]) : '',
       // usable as a puzzle: one clear answer that was not simply played
       puzzle: ['mistake', 'miss', 'blunder'].includes(label) && gap >= 0.08 && wBefore > 0.25 });
-    losses.push(loss); prevLoss = loss;
+    losses.push(loss); prevCost = cost;
   }
   const acc = gameAccuracy(wins, losses, first), phases = { w: {}, b: {} };
   for (const col of ['w', 'b']) for (const ph of ['opening', 'middlegame', 'endgame']) {
@@ -326,14 +345,15 @@ export const parseTc = tc => { const m = /^(\d+)(?:\+(\d+))?$/.exec(tc || ''); r
 // Engine output for every position of a game. `pool` = ready Uci engines.
 export async function analyseGame(game, pool, { nodes, onEval, cancelled = () => false }) {
   const { moves } = game, start = game.start || moves[0]?.before, evals = new Array(moves.length + 1).fill(null);
-  const ucis = moves.map(uciOf), end = new Chess(moves.at(-1).after);
-  let next = 0, done = 0;
-  await Promise.all(pool.map(async e => {
-    while (next <= moves.length && !cancelled()) {
-      const i = next++, t = i === moves.length ? terminal(end) : null;
-      const lines = t ? [t] : await e.analyse({ fen: start, moves: ucis.slice(0, i), nodes, cancelled });
+  const ucis = moves.map(uciOf), last = moves.length, over = terminal(new Chess(moves.at(-1).after));
+  let done = 0;
+  // Every engine gets fixed positions and starts clean, so a second run gives the same answer.
+  await Promise.all(pool.map(async (e, k) => {
+    await e.reset();
+    for (let i = k; i <= last && !cancelled(); i += pool.length) {
+      const lines = i === last && over ? [over] : await e.analyse({ fen: start, moves: ucis.slice(0, i), nodes, cancelled });
       if (!lines.length) { if (cancelled()) return; throw new Error(`No engine result for move ${i}`); }
-      evals[i] = lines; onEval?.(i, lines, ++done / (moves.length + 1));
+      evals[i] = lines; onEval?.(i, lines, ++done / (last + 1));
     }
   }));
   return cancelled() ? null : evals;

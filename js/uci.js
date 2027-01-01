@@ -18,6 +18,8 @@ export class Uci {
     for (const [k, v] of Object.entries(options)) this.post(`setoption name ${k} value ${v}`);
     await this.wait('isready', 'readyok');
   }
+  // Forget earlier positions, so the same game always gives the same numbers.
+  reset() { return this.chain = this.chain.then(() => { this.post('ucinewgame'); return this.wait('isready', 'readyok'); }); }
   // Requests are queued: an engine only handles one search at a time.
   analyse(opts) { return this.chain = this.chain.then(() => this.#run(opts)); }
   #run({ fen, moves = [], nodes, multipv = 3, onInfo, cancelled }) {
