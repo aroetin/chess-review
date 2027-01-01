@@ -1,8 +1,9 @@
 // Daily cloud job: fetch new chess.com games, analyse them with Stockfish, save the results as JSON in data/.
 import fs from 'node:fs'; import os from 'node:os'; import { spawn } from 'node:child_process'; import { createInterface } from 'node:readline';
-import { Uci } from '../js/uci.js'; import { API, toRecord } from '../js/games.js'; import { TIME_CONTROL } from '../js/config.js';
+import { Uci } from '../js/uci.js'; import { API, toRecord } from '../js/games.js'; import { SITE, TIME_CONTROL, TIMEZONE } from '../js/config.js'; import { plan } from '../js/plan.js';
 import { VERSION, analyseGame, packEvals, parseGame, parseTc, review, summarise, unpackEvals } from '../js/review.js';
 
+process.env.TZ = TIMEZONE;
 const NODES = +(process.env.NODES || 600000), MINUTES = +(process.env.MINUTES || 60), base = process.env.API || API;
 const dir = new URL('../data/', import.meta.url), evalsFile = id => new URL(`evals/${id}.json`, dir), sumFile = new URL('summary.json', dir);
 const book = JSON.parse(fs.readFileSync(new URL('../vendor/book.json', import.meta.url)));
@@ -52,4 +53,11 @@ for (const g of todo) {
 }
 pool.forEach(e => e.quit());
 save();
+// What the daily message needs, in one small file.
+const p = plan(games.filter(g => g.tc === TIME_CONTROL), summary.games), day = t => new Date(t * 1000).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const latest = games.filter(g => g.tc === TIME_CONTROL && g.rated).sort((a, b) => b.end - a.end)[0];
+fs.writeFileSync(new URL('plan.json', dir), JSON.stringify(p.ready ? { made: new Date().toLocaleString('en-GB', { timeZone: TIMEZONE }), rating: latest?.rating, gamesPlayedToday: p.played,
+  focus: { title: p.focus.title, rule: p.focus.tip, unit: 'winning chances lost per game, in %, lower is better', start: p.base.cost, thisWeek: p.settled ? p.week.cost : null, target: p.target, reached: p.reached }, next: p.next.map(l => l.title),
+  average: p.base, week: p.week, lastSession: { ...p.session, day: day(p.session.day) },
+  lesson: p.lesson && { opponent: p.lesson.g.opp, result: p.lesson.g.score, move: Math.floor(p.lesson.ply / 2) + 1, link: `${SITE}#/game/${p.lesson.id}/${p.lesson.ply}` }, links: { plan: `${SITE}#/plan`, puzzles: `${SITE}#/practice` } } : { ready: false }, null, 1));
 console.log(`Analysed ${done} games, ${todo.length - done} left for the next run`);
