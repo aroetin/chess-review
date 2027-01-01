@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { plan, weekStart } from '../js/plan.js'; import { sans } from '../js/games.js';
+import { plan, weekStart } from '../js/plan.js'; import { fromPgnList, merged, sans } from '../js/games.js';
 import { months } from '../js/games.js';
 import { LABELS } from '../js/review.js';
 const B = LABELS.indexOf('blunder'), ok = LABELS.indexOf('best'), now = new Date(2027, 0, 6, 12) / 1000; // a Wednesday
@@ -21,4 +21,11 @@ test('moves are read from a chess.com PGN', () => assert.deepEqual(sans('[A "b"]
 test('the current month is fetched even when chess.com does not list it yet', () => {
   const b = 'https://api.chess.com/pub/player/x/games/', m = months([b + '2024/06', b + '2026/12'], new Date(Date.UTC(2027, 0, 1)));
   assert.deepEqual(m, [b + '2027/01', b + '2026/12', b + '2024/06']);
+});
+test('a game missing from the normal list comes from the PGN list', () => {
+  const pgn = (id, res, how) => `[Event "Live Chess"]\n[White "Foe"]\n[Black "Aroetin33"]\n[Result "${res}"]\n[ECOUrl "https://www.chess.com/openings/Caro-Kann-Defense-Exchange-Variation-3...cxd5"]\n[WhiteElo "700"]\n[BlackElo "734"]\n[TimeControl "300"]\n[Termination "${how}"]\n[EndDate "2027.01.01"]\n[EndTime "19:22:30"]\n[Link "https://www.chess.com/game/live/${id}"]\n\n1. e4 {[%clk 0:04:58]} 1... c6 {[%clk 0:04:59]} ${res}\n`;
+  const text = [pgn(2, '0-1', 'Aroetin33 won by resignation'), pgn(1, '1-0', 'Foe won on time')].join('\n\n'), [a, b] = fromPgnList(text);
+  assert.deepEqual([a.id, a.me, a.score, a.how, a.cls, a.rating, a.opp, a.opening, a.end], ['2', 'b', 1, 'resigned', 'blitz', 734, 'Foe', 'Caro Kann Defense Exchange Variation', Date.UTC(2027, 0, 1, 19, 22, 30) / 1000]);
+  assert.deepEqual([b.score, b.how], [0, 'timeout']);
+  assert.deepEqual(merged([{ id: '1', rated: false }], text).map(g => g.id), ['1', '2']);
 });
