@@ -78,7 +78,7 @@ export function insights(games, reviews) {
     (r.style.queens && r.style.queens <= 20 ? queens.early : queens.late).push(g);
     const mv = Math.ceil(r.m.length / 2); length[mv < 25 ? 'Under 25 moves' : mv <= 40 ? '25 to 40 moves' : 'Over 40 moves'].push(g);
   }
-  const leaks = Object.entries(LEAKS).map(([k, v]) => ({ key: k, ...v, me: S.me.leaks[k].loss / n, opp: S.opp.leaks[k].loss / n, count: S.me.leaks[k].n, examples: S.me.leaks[k].ex.sort((a, b) => b.loss - a.loss).slice(0, 5) })).filter(l => l.count || l.opp).sort((a, b) => b.me - a.me);
+  const leaks = Object.entries(LEAKS).map(([k, v]) => ({ key: k, ...v, me: S.me.leaks[k].loss / n, opp: S.opp.leaks[k].loss / n, count: S.me.leaks[k].n, examples: S.me.leaks[k].ex.sort((a, b) => b.loss - a.loss).slice(0, 5) })).filter(l => l.count || l.opp).sort((a, b) => 2 * b.me - b.opp - (2 * a.me - a.opp)); // cost, plus how much worse than the opponents
   const acc = list.map(({ g, r }) => ({ t: g.end, v: r.acc[g.me], id: g.id })).filter(x => x.v != null), cut = Math.min(20, Math.floor(acc.length / 2));
   const pace = s => avg(s.early), force = s => (s.moves ? (100 * (s.cap + s.chk)) / s.moves : null);
   const view = s => ({ moves: s.moves, per: s.labels.map(x => x / n), phase: s.phase.map(avg), clock: s.clock.map(c => ({ n: c.n, rate: c.n >= 20 ? (100 * c.err) / c.n : null })), pace: pace(s), force: force(s), castle: avg(s.castle), never: (100 * s.never) / n, rushed: s.timed ? (100 * s.rushed) / s.timed : null });
