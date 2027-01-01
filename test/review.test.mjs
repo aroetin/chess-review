@@ -40,4 +40,5 @@ test('losing a piece in a lost game is a mistake, although it hardly changes the
   const fen = 'rnq2rk1/pb2bpp1/1p3nNp/1Np5/2B5/1P5P/PB3PP1/R2QR1K1 b - - 2 15', g = parseGame(`[SetUp "1"]\n[FEN "${fen}"]\n\n15... Qc6 *`);
   const m = review(g, [[{ cp: -660, mate: null, pv: ['b8c6'] }], [{ cp: 1000, mate: null, pv: ['g6e7', 'g8h7', 'e7c6', 'b7c6'] }]], { me: 'w' }).moves[0];
   assert.equal(m.label, 'mistake'); assert.match(m.text, /already losing.*: Nxe7\+ wins the bishop on e7 and forks .*queen on c6/);
+  assert.match(m.ahead, /your opponent ends up behind by a queen and a bishop for a knight and a pawn/);
 });
