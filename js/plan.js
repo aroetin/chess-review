@@ -1,6 +1,7 @@
 // The training plan. Nothing is stored: it is worked out from the games each time, so it follows every new game by itself.
 import { insights } from './insights.js';
 import { LABELS } from './review.js';
+import { sans } from './games.js';
 
 export const PUZZLES = 5;
 export const dayStart = t => { const d = new Date(t * 1000); d.setHours(0, 0, 0, 0); return d / 1000; };
@@ -8,7 +9,6 @@ export const weekStart = t => { const d = new Date(dayStart(t) * 1000); d.setDat
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 const score = gs => (gs.length ? mean(gs.map(g => g.score)) * 100 : null);
 const mineAt = (g, i) => (i % 2 === 0) === (g.me === 'w');
-export const sans = pgn => pgn.split(/\n\s*\n/).pop().replace(/\{[^}]*\}|\d+\.+|\$\d+/g, ' ').trim().split(/\s+/).filter(s => !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(s));
 
 // The same opening mistake made again and again: same moves before it, same move played.
 export function habit(list, reviews) {

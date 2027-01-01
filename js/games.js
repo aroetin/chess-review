@@ -26,3 +26,5 @@ export function toRecord(g) {
 }
 // "Sicilian Defense Open Najdorf" -> "Sicilian Defense": groups variations of one opening.
 export const family = o => /^(.*?\b(?:Defense|Defence|Game|Opening|Gambit|Attack|System|Countergambit)\b)/.exec((o || '').replace(':', ''))?.[1] || (o || 'Unknown').split(' ').slice(0, 3).join(' ');
+// Moves of a PGN without clocks, numbers and result.
+export const sans = pgn => pgn.split(/\n\s*\n/).pop().replace(/\{[^}]*\}|\d+\.+|\$\d+/g, ' ').trim().split(/\s+/).filter(s => !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(s));

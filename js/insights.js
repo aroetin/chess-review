@@ -1,6 +1,6 @@
 // Statistics over many games. Input: game records plus the small review records made by summarise().
 import { LABELS } from './review.js';
-import { family } from './games.js';
+import { family, sans } from './games.js';
 
 export const LEAKS = {
   hanging: { tags: ['hung', 'undefended'], title: 'Pieces left hanging', tip: 'Before you release a piece, check two squares: the one it goes to and the one it leaves. Ask who attacks it and who still defends it.' },
@@ -87,6 +87,44 @@ export function insights(games, reviews) {
     trend: cut >= 5 ? { n: cut, now: avg(acc.slice(-cut).map(a => a.v)), then: avg(acc.slice(0, -cut).map(a => a.v)) } : null,
     queens: { early: { n: queens.early.length, pct: score(queens.early) }, late: { n: queens.late.length, pct: score(queens.late) } },
     length: Object.entries(length).map(([name, gs]) => ({ name, n: gs.length, pct: score(gs) })) };
+}
+
+// What costs points apart from single mistakes: when, with which colour and after how many games. Shown only when there is enough to go on.
+export function habits(games, reviews) {
+  const list = games.filter(g => g.me && reviews[g.id]?.m.length).sort((a, b) => a.end - b.end), out = [];
+  const mine = (g, i) => (i % 2 === 0) === (g.me === 'w'), chance = g => reviews[g.id].wins.map(w => (g.me === 'w' ? w : 100 - w)), pct = gs => Math.round(score(gs)), few = n => (n < 20 ? ` That is only ${n} games, so see if it holds.` : '');
+  const worst = (g, to) => reviews[g.id].m.slice(0, to).reduce((b, m, i) => (mine(g, i) && m[1] > b.v ? { v: m[1], ply: i } : b), { v: -1, ply: 0 }).ply;
+
+  const lost = list.filter(g => g.score === 0).map(g => ({ g, at: chance(g).findIndex(w => w <= 25) })), early = lost.filter(l => l.at >= 0 && l.at <= 30);
+  if (lost.length >= 10 && early.length / lost.length >= 0.5) out.push({ key: 'early', title: 'Your losses are decided early', bars: [['By move 15', early.length], ['Later', lost.length - early.length]],
+    text: `In ${early.length} of your ${lost.length} losses you were already clearly losing by move 15.`, rule: 'Treat the first 15 moves as the most important part of the game. Before each one, ask what the last move of your opponent attacks.',
+    examples: early.slice(-4).reverse().map(({ g, at }) => ({ id: g.id, ply: worst(g, at) })) });
+
+  const big = list.flatMap(g => reviews[g.id].m.map((m, i) => ({ g, m, ply: i })).filter(x => mine(g, x.ply) && x.m[1] >= 200 && x.m[3] != null)), calm = big.filter(x => x.m[3] > 120), quick = calm.filter(x => x.m[4] < 4);
+  if (big.length >= 20 && calm.length / big.length >= 0.5) out.push({ key: 'time', title: 'You lose games with time to spare', bars: [['Over 2 min left', calm.length], ['Less time', big.length - calm.length]],
+    text: `${calm.length} of your ${big.length} most expensive moves came with more than two minutes on the clock${quick.length ? `, and ${quick.length} of those were played in under 4 seconds` : ''}.`, rule: 'After a capture, a check or a new threat, stop for 10 seconds. You have them.',
+    examples: quick.slice(-4).reverse().map(x => ({ id: x.g.id, ply: x.ply })) });
+
+  const W = list.filter(g => g.me === 'w'), B = list.filter(g => g.me === 'b');
+  if (W.length >= 15 && B.length >= 15 && Math.abs(score(W) - score(B)) >= 12) {
+    const weak = score(W) < score(B) ? W : B, k = weak === W ? 2 : 1, name = weak === W ? 'White' : 'Black', by = {};
+    for (const g of weak) { const s = sans(g.pgn); (by[s.slice(0, k).join(' ')] ||= []).push({ g, s: s[k] }); }
+    const [line, gs] = Object.entries(by).sort((a, b) => b[1].length - a[1].length)[0], tried = [...new Set(gs.map(x => x.s))];
+    out.push({ key: 'colour', title: `You struggle with ${name}`, unit: '%', bars: [['White', pct(W)], ['Black', pct(B)]],
+      text: `You score ${pct(weak)}% with ${name} and ${pct(weak === W ? B : W)}% with ${weak === W ? 'Black' : 'White'}.${tried.length >= 3 ? ` After 1. ${line} you tried ${tried.length} different moves in ${gs.length} games: ${tried.join(', ')}.` : ''}`, rule: `Pick one opening with ${name} and play it in every game for the next two weeks, so the first moves cost no time and no thought.`,
+      examples: weak.filter(g => g.score === 0).slice(-4).reverse().map(g => ({ id: g.id, ply: worst(g, 30) })) });
+  }
+
+  // A day runs until six in the morning, so a night session stays one session.
+  const nth = new Map(), count = {};
+  for (const g of list) { const d = new Date((g.end - 21600) * 1000).toDateString(); count[d] = (count[d] || 0) + 1; nth.set(g, count[d]); }
+  const fresh = list.filter(g => nth.get(g) <= 3), tired = list.filter(g => nth.get(g) > 3);
+  if (fresh.length >= 15 && tired.length >= 15 && score(fresh) - score(tired) >= 10) out.push({ key: 'session', title: 'You play on for too long', unit: '%', bars: [['Games 1 to 3', pct(fresh)], ['From game 4', pct(tired)]],
+    text: `You score ${pct(fresh)}% in your first three games of a day and ${pct(tired)}% after that.`, rule: 'Play three games, then review one of them before you start a fourth.', examples: [] });
+  const night = list.filter(g => new Date(g.end * 1000).getHours() < 6), day = list.filter(g => !night.includes(g));
+  if (night.length >= 10 && day.length >= 10 && score(day) - score(night) >= 20) out.push({ key: 'night', title: 'Late games go badly', unit: '%', bars: [['Before midnight', pct(day)], ['After midnight', pct(night)]],
+    text: `You score ${pct(night)}% after midnight and ${pct(day)}% at other times.${few(night.length)}`, rule: 'Stop at midnight, whatever the score is.', examples: [] });
+  return out;
 }
 
 // A short portrait in words, always relative to the opponents met in the same games.
