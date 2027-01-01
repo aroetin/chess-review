@@ -35,9 +35,9 @@ test('clocks, storage round trip', () => {
   assert.deepEqual(unpackEvals(packEvals(ev)), ev);
   assert.equal(summarise('1', 1, g, r).m.length, 3);
 });
-test('losing a piece in a lost game is called a mistake in the text', () => {
+test('losing a piece in a lost game is a mistake, although it hardly changes the winning chances', () => {
   // Black, far behind, puts the queen on c6 where Nxe7+ forks it with the king.
   const fen = 'rnq2rk1/pb2bpp1/1p3nNp/1Np5/2B5/1P5P/PB3PP1/R2QR1K1 b - - 2 15', g = parseGame(`[SetUp "1"]\n[FEN "${fen}"]\n\n15... Qc6 *`);
   const m = review(g, [[{ cp: -660, mate: null, pv: ['b8c6'] }], [{ cp: 1000, mate: null, pv: ['g6e7', 'g8h7', 'e7c6', 'b7c6'] }]], { me: 'w' }).moves[0];
-  assert.match(m.text, /itself is a mistake: Nxe7\+ wins the bishop on e7 and forks .*queen on c6/);
+  assert.equal(m.label, 'mistake'); assert.match(m.text, /already losing.*: Nxe7\+ wins the bishop on e7 and forks .*queen on c6/);
 });
