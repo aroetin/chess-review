@@ -294,7 +294,7 @@ function explain(x) {
   if (!BAD.has(label)) {
     const aim = purpose(before, after, m);
     if (label === 'best') {
-      const two = E0[1], tie = two?.cp != null && E0[0].cp != null && E0[0].cp - two.cp <= 15 ? ` ${sanOf(fenBefore, two.pv[0])} was about as good.` : '';
+      const two = E0[1], tie = two?.cp != null && E0[0].cp != null && E0[0].cp - two.cp <= Math.max(15, Math.abs(E0[0].cp) * 0.06) ? ` ${sanOf(fenBefore, two.pv[0])} was about as good.` : '';
       return { tag: '', text: `${x.recapture ? `Takes back on ${m.to}, the best move here.` : idea || aim ? `The best move: it ${idea?.text || aim}.` : 'The best move in the position.'}${tie}`, squares: idea?.squares };
     }
     return { tag: '', text: `${aim ? `This ${aim}. ` : ''}${label === 'excellent' ? 'Almost as strong as' : 'Solid, though a little less precise than'} ${bestSan}${idea && loss > 0.01 ? `, which ${idea.text}` : ''}.` };
