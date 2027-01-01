@@ -1,7 +1,7 @@
 name: Review games and publish
 on:
   push: { branches: [main] }          # code changes: publish only
-  schedule: [{ cron: '17 3 * * *' }]  # every night: new games
+  schedule: [{ cron: '47 15 * * *' }, { cron: '17 3 * * *' }]  # every night: new games
   workflow_dispatch:
     inputs: { minutes: { description: 'Analysis time in minutes (max 330)', default: '330' } }
 permissions: { contents: write, pages: write, id-token: write }
