@@ -7,8 +7,8 @@ const make = (id, end, loss, score = 0) => [{ id, end, me: 'w', score, how: 'res
   { m: [[ok, 0, '', 290, 3, 0, 0], [ok, 0, '', 290, 3, 0, 0], [B, loss, 'ignored', 280, 5, 0, 1], [ok, 0, '', 280, 3, 0, 0]], acc: { w: 70, b: 90 }, phases: { w: ph, b: ph }, style: { w: s, b: s, queens: 0 }, wins: [50, 50, 50, 40, 40] }];
 const build = list => [list.map(x => x[0]), Object.fromEntries(list.map(([g, r]) => [g.id, r]))];
 test('focus comes from before this week, progress from this week', () => {
-  const wk = weekStart(now), old = Array.from({ length: 12 }, (_, i) => make('o' + i, wk - 86400 * (i + 1), 200)), neu = Array.from({ length: 8 }, (_, i) => make('n' + i, wk + 3600 * (i + 1), 100, 1));
-  const p = plan(...build([...old, ...neu]), [now * 1000, (now - 2 * 86400) * 1000], now);
+  const wk = weekStart(now), ancient = Array.from({ length: 30 }, (_, i) => make('z' + i, wk - 86400 * (400 + i), 600)), old = Array.from({ length: 12 }, (_, i) => make('o' + i, wk - 86400 * (i + 1), 200)), neu = Array.from({ length: 8 }, (_, i) => make('n' + i, wk + 3600 * (i + 1), 100, 1));
+  const p = plan(...build([...ancient, ...old, ...neu]), [now * 1000, (now - 2 * 86400) * 1000], now);
   assert.equal(p.focus.key, 'threats'); assert.equal(p.base.cost, 20); assert.equal(p.week.cost, 10); assert.equal(p.reached, true); assert.equal(p.solvedToday, 1);
   assert.equal(new Date(wk * 1000).getDay(), 1); assert.equal(p.habit.n, 20); assert.equal(p.habit.san, 'Qh5');
 });
