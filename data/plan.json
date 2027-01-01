@@ -1,47 +1,47 @@
 {
- "made": "01/01/2027, 17:02:37",
- "rating": 711,
- "gamesPlayedToday": 0,
+ "made": "01/01/2027, 17:48:01",
+ "rating": 719,
+ "gamesPlayedToday": 1,
  "focus": {
   "title": "Slow development",
   "rule": "In the first ten moves, give every minor piece one move, castle, and connect the rooks before you move anything twice.",
   "unit": "winning chances lost per game, in %, lower is better",
-  "start": 13.399999999999999,
-  "thisWeek": 18.077500000000008,
-  "target": 10.049999999999999,
+  "start": 12.449999999999996,
+  "thisWeek": 16.95853658536586,
+  "target": 9.337499999999997,
   "reached": false
  },
  "next": [
   "Tactics allowed",
-  "Endgame technique"
+  "Free material not taken"
  ],
  "average": {
   "n": 22,
   "score": 59.09090909090909,
   "acc": 75.95454545454545,
-  "cost": 13.399999999999999,
-  "errs": 3.5
+  "cost": 12.449999999999996,
+  "errs": 3.2272727272727275
  },
  "week": {
-  "n": 40,
-  "score": 28.749999999999996,
-  "acc": 74.66,
-  "cost": 18.077500000000008,
-  "errs": 4.475
+  "n": 41,
+  "score": 30.48780487804878,
+  "acc": 74.94634146341463,
+  "cost": 16.95853658536586,
+  "errs": 3.9024390243902443
  },
  "lastSession": {
-  "day": "Thursday, 31 December 2026",
-  "n": 12,
-  "score": 25,
-  "acc": 76.18333333333335,
-  "cost": 25.549999999999997,
-  "errs": 5.25
+  "day": "Friday, 1 January 2027",
+  "n": 1,
+  "score": 100,
+  "acc": 86.4,
+  "cost": 13.7,
+  "errs": 0
  },
  "lesson": {
-  "opponent": "W2A",
-  "result": 0,
-  "move": 23,
-  "link": "https://aroetin.github.io/chess-review/#/game/191348498012/44"
+  "opponent": "I_Am_Chill_Guy25",
+  "result": 1,
+  "move": 6,
+  "link": "https://aroetin.github.io/chess-review/#/game/191530397246/11"
  },
  "links": {
   "plan": "https://aroetin.github.io/chess-review/#/plan",
