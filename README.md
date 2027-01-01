@@ -22,6 +22,6 @@ Free chess game review for the chess.com account set in `js/config.js`. Every mo
 
 Accuracy uses Lichess' published formula, so numbers differ a little from chess.com.
 
-**Files:** `js/review.js` labels and explanations, `js/insights.js` statistics, `cloud/analyze.mjs` nightly job, `data/` results. Tests: `npm test`.
+**Files:** `js/review.js` labels and explanations, `js/plan.js` the training plan, `js/insights.js` statistics, `cloud/analyze.mjs` nightly job, `data/` results. Tests: `npm test`.
 
 Licence GPL-3.0. Uses Stockfish, chessground and the cburnett pieces (GPL), chess.js (BSD), the Lichess opening list (CC0) and Archivo (OFL).
