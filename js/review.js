@@ -1,7 +1,7 @@
 // Turns engine lines into move labels, accuracy and plain-language explanations. Pure logic: runs in the browser and in Node.
 import { Chess } from '../vendor/chess.js';
 
-export const VERSION = 4; // raise when labels change, so stored reviews are rebuilt
+export const VERSION = 5; // raise when labels change, so stored reviews are rebuilt
 export const LABELS = ['brilliant', 'great', 'best', 'excellent', 'good', 'tricky', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 // Points (see below) a move may lose before it drops a label. Fitted on chess.com's own labels, see test/chesscom.
 export const LIMITS = { excellent: 0.025, good: 0.055, inaccuracy: 0.11, mistake: 0.3 };
@@ -272,6 +272,12 @@ function giveaway(m, E0, E1, wBefore, wAfter) {
   return hit && hit.value - (m.captured ? VAL[m.captured] : 0) >= 2 ? { ...hit, label: a.cp + b.cp >= 300 ? 'mistake' : 'inaccuracy' } : null;
 }
 
+// Walking into a quick mate is a serious error, also when the game was lost anyway. Returns the label, or null.
+function walksIntoMate([a], [b]) {
+  if (!(b?.mate > 0 && b.mate <= 3) || (a.mate < 0 && -a.mate < b.mate + 5)) return null;
+  return b.mate === 1 ? 'blunder' : 'mistake';
+}
+
 function explain(x) {
   const { label, loss, fenBefore, fenAfter, before, after, m, E0, E1, wBefore, wAfter, who, phase, sac } = x;
   const v = voice(who), best = E0[0]?.pv?.[0], bestSan = best ? sanOf(fenBefore, best) : '', reply = E1[0];
@@ -287,7 +293,10 @@ function explain(x) {
   if (x.given) return { tag: '', text: `${wBefore < 0.5 ? `${v.s} ${who === 'you' ? 'were' : 'was'} already ${standing(wBefore)}` : `${v.s} ${who === 'you' ? 'are' : 'is'} still ${standing(wAfter)}`}, but this gives away more than needed: ${sanOf(fenAfter, reply.pv[0])} ${x.given.text}. Better was ${bestSan}.`, squares: x.given.squares };
   if (!BAD.has(label)) {
     const aim = purpose(before, after, m);
-    if (label === 'best') return { tag: '', text: x.recapture ? `Takes back on ${m.to}, the best move here.` : idea || aim ? `The best move: it ${idea?.text || aim}.` : 'The best move in the position.', squares: idea?.squares };
+    if (label === 'best') {
+      const two = E0[1], tie = two?.cp != null && E0[0].cp != null && E0[0].cp - two.cp <= 15 ? ` ${sanOf(fenBefore, two.pv[0])} was about as good.` : '';
+      return { tag: '', text: `${x.recapture ? `Takes back on ${m.to}, the best move here.` : idea || aim ? `The best move: it ${idea?.text || aim}.` : 'The best move in the position.'}${tie}`, squares: idea?.squares };
+    }
     return { tag: '', text: `${aim ? `This ${aim}. ` : ''}${label === 'excellent' ? 'Almost as strong as' : 'Solid, though a little less precise than'} ${bestSan}${idea && loss > 0.01 ? `, which ${idea.text}` : ''}.` };
   }
   if (idea && x.canRetake) idea.text = `takes back on ${best.slice(2, 4)}`;
@@ -321,7 +330,7 @@ function explain(x) {
     else if (idea.type === 'line') { tag = 'missedTactic'; why = `${v.s} missed a combination: ${sanLine(fenBefore, E0[0].pv, 6)}`; }
     else if (idea.type !== 'mate') { tag = 'missedTactic'; why = `${v.s} missed a ${idea.type === 'discovered' ? 'discovered attack' : idea.type}`; }
   };
-  if (reply && reply.mate > 0 && !(E0[0].mate < 0)) {
+  if (reply && reply.mate > 0 && (!(E0[0].mate < 0) || walksIntoMate(E0, E1))) {
     tag = 'allowedMate'; squares = [m.to];
     why = reply.mate === 1 ? `This allows mate in one: ${replySan}` : `This allows a forced mate in ${reply.mate}, starting with ${replySan}`;
   } else if (mateFor && !(reply?.mate <= 0 && reply?.mate != null)) { tag = 'missedMate'; why = E0[0].mate === 1 ? `${v.s} missed mate in one` : `${v.s} missed a forced mate in ${E0[0].mate}`; squares = [best.slice(2, 4)]; }
@@ -378,9 +387,10 @@ export function review(game, evals, { book = {}, me = null, clocks = [], base = 
     }
     const given = ['excellent', 'good'].includes(label) ? giveaway(m, E0, E1, wBefore, wAfter) : null;
     if (given) label = given.label;
+    if (['excellent', 'good', 'inaccuracy', 'mistake'].includes(label)) label = walksIntoMate(E0, E1) || label;
     // The opponent had just gone wrong, and this only gives (part of) that back.
     const gift = prevCost >= 0.1, was = i ? 1 - win(evals[i - 1][0]) : 1;
-    if (!given && (label === 'mistake' || label === 'blunder') && ((gift || E0[0]?.mate > 0) && wAfter >= 0.4 || gift && wAfter > was)) label = 'miss';
+    if (!given && !walksIntoMate(E0, E1) && (label === 'mistake' || label === 'blunder') && ((gift || E0[0]?.mate > 0) && wAfter >= 0.4 || gift && wAfter > was)) label = 'miss';
     // Trap: not the top choice, costs little, and exactly one non-obvious reply holds.
     if (!given && ['excellent', 'good', 'inaccuracy'].includes(label) && !isBest && !recapture && loss < 0.08 && E1[1] && wAfter >= 0.25 && !after.isCheck()) {
       const r = E1[0].pv[0], replies = after.moves().length, hold = win(E1[0]), rest = win(E1[1]);
