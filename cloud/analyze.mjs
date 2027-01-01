@@ -47,7 +47,7 @@ for (const g of todo) {
     const evals = old ? unpackEvals(old.e) : await analyseGame(game, pool, { nodes: NODES });
     if (!old) fs.writeFileSync(evalsFile(g.id), JSON.stringify({ nodes: NODES, e: packEvals(evals) }));
     summary.games[g.id] = derive(g, game, unpackEvals(packEvals(evals)), old?.nodes || NODES);
-    if (++done % 20 === 0) { save(); console.log(`${done}/${todo.length}`); }
+    if (++done % 5 === 0) { save(); console.log(`${done}/${todo.length}`); }
   } catch (e) { console.error(`Skipped ${g.url}: ${e.message}`); }
 }
 pool.forEach(e => e.quit());
