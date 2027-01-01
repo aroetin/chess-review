@@ -133,13 +133,14 @@ export function tactic(fen, pv) {
   let m; try { m = play(c, uci); } catch { return null; }
   if (c.isCheckmate()) return { type: 'mate', text: 'is checkmate', squares: [to] };
   const won = swing(fen, pv);
-  if (gain >= 1 && won >= 1) return { type: 'capture', value: gain, piece: target.type, square: to, text: `wins the ${NAME[target.type]} on ${to}`, squares: [to] };
-  if (m.promotion && won >= 3) return { type: 'promotion', value: won, text: `promotes a pawn on ${to}`, squares: [to] };
-  if (won < 2) return null;
   const mine = c.get(to), foes = pieces(c, other(me)), safe = see(new Chess(c.fen()), to) === 0 || c.isCheck();
   const soft = hanging(c, other(me));
   const hit = foes.filter(p => c.attackers(p.square, me).includes(to) && (p.type === 'k' || VAL[p.type] > VAL[mine.type] || (soft.get(p.square) || 0) >= 2));
-  if (safe && hit.length >= 2) return { type: 'fork', value: won, text: `forks the ${hit.slice(0, 2).map(at).join(' and the ')}`, squares: hit.map(p => p.square) };
+  const fork = safe && hit.length >= 2 && `forks the ${hit.slice(0, 2).map(at).join(' and the ')}`;
+  if (gain >= 1 && won >= 1) return { type: 'capture', value: gain, piece: target.type, square: to, text: `wins the ${NAME[target.type]} on ${to}${fork && won >= gain + 2 ? ` and ${fork}` : ''}`, squares: [to] };
+  if (m.promotion && won >= 3) return { type: 'promotion', value: won, text: `promotes a pawn on ${to}`, squares: [to] };
+  if (won < 2) return null;
+  if (fork) return { type: 'fork', value: won, text: fork, squares: hit.map(p => p.square) };
   for (const p of pieces(c, me)) {
     if (p.square === to || !DIRS[p.type]) continue;
     const x = foes.find(q => (q.type === 'k' || VAL[q.type] > VAL[p.type] || (soft.get(q.square) || 0) >= 2) && c.attackers(q.square, me).includes(p.square) && !before.attackers(q.square, me).includes(p.square));
@@ -212,6 +213,9 @@ function explain(x) {
   }
   if (!BAD.has(label)) {
     if (label === 'best') return { tag: '', text: x.recapture ? `Takes back on ${m.to}, the best move here.` : idea ? `The best move: it ${idea.text}.` : 'The best move in the position.', squares: idea?.squares };
+    // The label follows winning chances, so in a decided game even losing a piece can be 'excellent'. Say so.
+    const hit = E0[0].cp != null && reply.cp != null && E0[0].cp + reply.cp >= 200 && (wBefore < 0.15 || wAfter > 0.85) ? tactic(fenAfter, reply.pv) : null;
+    if (hit && hit.value - (m.captured ? VAL[m.captured] : 0) >= 2) return { tag: '', text: `${wBefore < 0.15 ? `${v.s} ${who === 'you' ? 'were' : 'was'} already losing` : `${v.s} ${who === 'you' ? 'are' : 'is'} still clearly winning`}, so this hardly changes the winning chances. That is all the label measures. The move itself is a mistake: ${sanOf(fenAfter, reply.pv[0])} ${hit.text}. Better was ${bestSan}.`, squares: hit.squares };
     return { tag: '', text: `${label === 'excellent' ? 'Almost as strong as' : 'Solid, though a little less precise than'} ${bestSan}${idea && loss > 0.01 ? `, which ${idea.text}` : ''}.` };
   }
   if (idea && x.canRetake) idea.text = `takes back on ${best.slice(2, 4)}`;
