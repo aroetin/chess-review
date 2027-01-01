@@ -1,6 +1,6 @@
 import { USER, TIME_CONTROL } from './config.js';
 import { BAD, LABELS, parseGame } from './review.js';
-import { addPgn, checkNew, db, load } from './store.js';
+import { addPgn, checkNew, db, load, nextLook } from './store.js';
 import { insights } from './insights.js';
 import { reviewView, runReview } from './view-review.js';
 import { insightsView } from './view-insights.js';
@@ -29,7 +29,7 @@ function gamesView() {
   const list = chosen(), own = list.filter(g => g.me), done = own.filter(g => db.reviews[g.id]), latest = own.find(g => g.rating && g.rated), X = insights(inPeriod(), db.reviews), todo = own.length - done.length, b = state.batch;
   const leak = X.n && X.leaks[0]?.me > 1 ? X.leaks[0] : null;
   app.innerHTML = `<div class="lead"><div><h1>${esc(USER)}${latest ? `, ${latest.rating}` : ''}</h1><p class="dim">${db.games.length ? `${own.length} games, ${done.length} reviewed.` : ''}${leak ? ` Your biggest leak: <a href="#/insights">${leak.title.toLowerCase()}</a>.` : ''}${db.cloudUpdated ? ` Cloud reviews last updated ${new Date(db.cloudUpdated).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : ''}</p></div>
-      <div class="row">${X.n >= 5 ? '<a class="btn" href="#/plan">Today\'s training</a>' : ''}<a class="btn" href="#/add">Add a game</a>${b ? '<button class="btn" type="button" data-batch="stop">Stop</button>' : todo ? `<button class="btn main" type="button" data-batch="go">Review newest ${Math.min(20, todo)}</button>` : ''}</div></div>
+      <div class="row">${X.n >= 5 ? '<a class="btn" href="#/plan">Today\'s training</a>' : ''}<button class="btn" type="button" data-ask>Check for new games</button><a class="btn" href="#/add">Add a game</a>${b ? '<button class="btn" type="button" data-batch="stop">Stop</button>' : todo ? `<button class="btn main" type="button" data-batch="go">Review newest ${Math.min(20, todo)}</button>` : ''}</div></div>
     ${b ? `<div class="notice" style="margin-bottom:1rem"><div class="row between"><span id="btext">Reviewing game ${b.i} of ${b.n}</span></div><div class="bar" style="margin-top:.5rem"><i id="bbar"></i></div></div>` : ''}
     ${state.status ? `<div class="notice" style="margin-bottom:1rem" role="status">${esc(state.status)}</div>` : ''}
     <div id="latest"></div><div class="filters row">${tcFilter()}<select data-f="side" aria-label="Colour">${option('', 'Both colours', state.side)}${option('w', 'White', state.side)}${option('b', 'Black', state.side)}</select><select data-f="res" aria-label="Result">${option('', 'All results', state.res)}${option('1', 'Won', state.res)}${option('0.5', 'Drawn', state.res)}${option('0', 'Lost', state.res)}</select><input data-f="q" type="search" placeholder="Opponent or opening" aria-label="Search opponent or opening" value="${esc(state.q)}"></div><div id="list"></div>`;
@@ -84,7 +84,7 @@ app.addEventListener('input', e => { const f = e.target.dataset.f; if (!f) retur
 app.addEventListener('click', e => {
   const t = e.target;
   if (t.closest('[data-more]')) { state.show += 60; rows(); }
-  else if (t.closest('[data-batch=go]')) batch(); else if (t.closest('[data-batch=stop]')) { state.batch.stop = true; t.closest('button').disabled = true; }
+  else if (t.closest('[data-ask]')) ask(); else if (t.closest('[data-batch=go]')) batch(); else if (t.closest('[data-batch=stop]')) { state.batch.stop = true; t.closest('button').disabled = true; }
   else if (!t.closest('a') && t.closest('tr[data-id]')) location.hash = `#/game/${t.closest('tr').dataset.id}`;
 });
 const snd = $('#sound'), paint = () => { snd.innerHTML = sound.get() ? ICON.on : ICON.off; snd.setAttribute('aria-pressed', sound.get()); snd.title = sound.get() ? 'Turn move sounds off' : 'Turn move sounds on'; };
@@ -100,7 +100,19 @@ const reviewFresh = () => {
   if (fresh.length && !state.batch && tab() !== 'game') batch(fresh);
 };
 load(refresh, (s, warn) => { state.status = s; state.warn = !!warn; refresh(); }).then(reviewFresh);
-// An open tab keeps up: it looks for new games when you come back to it and every minute while it is in view.
-let checked = Date.now();
-const look = async () => { if (document.hidden || Date.now() - checked < 15000) return; checked = Date.now(); if (await checkNew()) refresh(); reviewFresh(); };
-addEventListener('focus', look); document.addEventListener('visibilitychange', look); setInterval(look, 60000);
+// An open tab keeps up: it looks when you come back to it, and now and then while you are waiting on it.
+let looked = Date.now();
+async function look() {
+  looked = Date.now(); const found = await checkNew();
+  if (found) { state.status = ''; refresh(); } reviewFresh(); return found;
+}
+const back = () => { if (!document.hidden && Date.now() - looked > 60000) look(); };
+addEventListener('focus', back); document.addEventListener('visibilitychange', back);
+setInterval(() => { if (!document.hidden && document.hasFocus() && Date.now() - looked > 300000) look(); }, 30000);
+async function ask() {
+  const t = nextLook(); state.status = 'Asking chess.com'; gamesView();
+  if (await look()) return;
+  const next = Math.max(t, nextLook());
+  state.status = `No new game on chess.com yet.${next > Date.now() + 60000 ? ` It renews its list at ${new Date(next).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.` : ''} In a hurry? Copy the PGN on chess.com and use "Add a game".`;
+  if (tab() === 'games') gamesView();
+}

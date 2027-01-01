@@ -28,8 +28,7 @@ export function toRecord(g) {
 export const family = o => /^(.*?\b(?:Defense|Defence|Game|Opening|Gambit|Attack|System|Countergambit)\b)/.exec((o || '').replace(':', ''))?.[1] || (o || 'Unknown').split(' ').slice(0, 3).join(' ');
 // Moves of a PGN without clocks, numbers and result.
 export const sans = pgn => pgn.split(/\n\s*\n/).pop().replace(/\{[^}]*\}|\d+\.+|\$\d+/g, ' ').trim().split(/\s+/).filter(s => !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(s));
-// chess.com's PGN list has a new game within seconds, its normal list can lag many minutes. This reads the PGN list.
-// Games there carry a long id, which the normal list keeps in the PGN's own link. It is the id until the short one is known.
+// Reads chess.com's PGN list. Games there carry a long id, which the normal list keeps in the PGN's own link. It is the id until the short one is known.
 export const longId = pgn => /^\[Link "[^"]*\/([\w-]+)"\]/m.exec(pgn)?.[1].replace(/-/g, '') || '';
 const LOST = [[/checkmate/, 'checkmated'], [/on time/, 'timeout'], [/resignation/, 'resigned'], [/abandoned/, 'abandoned']];
 export function fromPgnList(text) {
@@ -42,5 +41,10 @@ export function fromPgnList(text) {
       white: side(h.White, h.WhiteElo, '1-0'), black: side(h.Black, h.BlackElo, '0-1') });
   }).filter(Boolean);
 }
-// Both lists together. Where they overlap the normal list wins, it knows more about a game.
-export const merged = (list, pgnList) => { const have = new Set(list.flatMap(g => [g.id, longId(g.pgn || '')])); return [...list, ...fromPgnList(pgnList).filter(g => !have.has(g.id))]; };
+// Adds games from any list to the ones already there. Nothing is ever removed, since a list can be older than what we have.
+// `known`: every game on this device. A game known under its long id is replaced once its short id is there.
+export function addGames(month, got, known = month) {
+  const long = g => longId(g.pgn || '') || g.id, short = new Set(got.filter(g => long(g) !== g.id).map(long)), stay = g => !short.has(g.id);
+  const have = new Set(known.filter(stay).flatMap(g => [g.id, long(g)]));
+  return [...month.filter(stay), ...got.filter(g => !have.has(g.id) && !have.has(long(g)))];
+}
