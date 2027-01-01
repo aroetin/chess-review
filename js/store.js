@@ -1,5 +1,5 @@
 // Loads games from chess.com and reviews from the cloud job, and keeps everything in the browser's database.
-import { API, toRecord, isMe } from './games.js';
+import { API, months as allMonths, toRecord, isMe } from './games.js';
 import { VERSION, parseGame } from './review.js';
 
 const open = new Promise((ok, no) => {
@@ -27,14 +27,14 @@ export async function load(onChange, onStatus) {
   for (const [id, r] of [...Object.entries(cloud.games), ...local]) if (r.v === VERSION && (!db.reviews[id] || r.nodes > db.reviews[id].nodes)) db.reviews[id] = r;
   onChange();
   try {
-    const { archives } = await json(`${API}/games/archives`);
+    const { archives } = await json(`${API}/games/archives`, { cache: 'no-cache' }), urls = allMonths(archives);
     let n = 0;
-    for (const url of archives.reverse()) {
+    for (const url of urls) {
       // A month that was fetched after it ended never changes again.
       const [, y, m] = /\/(\d{4})\/(\d{2})$/.exec(url), ended = Date.UTC(+y, +m, 2), have = cache.get(url);
       if (have && have.at > ended) { n++; continue; }
-      onStatus(`Fetching ${++n} of ${archives.length} months`);
-      const games = (await json(url)).games.map(toRecord).filter(Boolean);
+      onStatus(`Fetching ${++n} of ${urls.length} months`);
+      const games = (await json(url, { cache: 'no-cache' }).catch(e => { if (e.status === 404) return { games: [] }; throw e; })).games.map(toRecord).filter(Boolean);
       cache.set(url, { at: Date.now(), games }); await put('months', url, cache.get(url)).catch(() => {});
       index([extra, ...[...cache.values()].map(v => v.games)]); onChange();
     }

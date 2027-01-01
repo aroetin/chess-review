@@ -1,6 +1,12 @@
 // chess.com's public data -> our own game record. Used by the browser and by the cloud job.
 import { USER } from './config.js';
 export const API = `https://api.chess.com/pub/player/${USER.toLowerCase()}`;
+// chess.com adds a new month to its list late, while the month itself is already there. Newest first.
+export function months(archives, now = new Date()) {
+  const url = back => { const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)); return `/games/${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
+  const base = (archives[0] || `${API}/games/`).split('/games/')[0];
+  return [...new Set([...archives, base + url(1), base + url(0)])].sort().reverse();
+}
 const DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
 export const isMe = n => (n || '').toLowerCase() === USER.toLowerCase();
 

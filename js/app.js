@@ -57,8 +57,8 @@ function addView() {
   app.innerHTML = `<div class="stack" style="max-width:720px"><h1>Add a game</h1><p class="dim">Your chess.com games come in by themselves. Use this for anything else: paste the PGN of one or more games.</p><textarea id="pgn" aria-label="Game in PGN" spellcheck="false" placeholder="1. e4 e5 2. Nf3 Nc6"></textarea><p id="err" role="alert"></p><div class="row"><button class="btn main" type="button" id="addgo">Add and review</button><a class="btn" href="#/games">Cancel</a></div></div>`;
   $('#addgo').onclick = async () => { try { const ids = await addPgn($('#pgn').value); location.hash = ids.length === 1 ? `#/game/${ids[0]}` : '#/games'; } catch { $('#err').textContent = 'This text is not a readable game. Paste the full PGN, including the moves.'; } };
 }
-async function batch() {
-  const todo = chosen().filter(g => g.me && !db.reviews[g.id]).slice(0, 20), b = (state.batch = { i: 0, n: todo.length, stop: false });
+async function batch(todo = chosen().filter(g => g.me && !db.reviews[g.id]).slice(0, 20)) {
+  const b = (state.batch = { i: 0, n: todo.length, stop: false });
   const on = () => tab() === 'games';
   for (const g of todo) {
     b.i++; if (on()) gamesView();
@@ -94,4 +94,8 @@ snd.onclick = () => { sound.set(!sound.get()); paint(); }; paint();
 let queued = false;
 const refresh = () => { if (queued) return; queued = true; setTimeout(() => { queued = false; if (app.contains(document.activeElement) && document.activeElement.matches('input,select,textarea')) { if (tab() === 'games') rows(); return; } if (tab() === 'games' || tab() === 'insights' || tab() === 'plan' || view?.waiting) route(); }, 250); };
 route();
-load(refresh, (s, warn) => { state.status = s; state.warn = !!warn; refresh(); });
+load(refresh, (s, warn) => { state.status = s; state.warn = !!warn; refresh(); }).then(() => {
+  // Games from the last two days are reviewed right away, so a game just played is ready to look at.
+  const fresh = db.games.filter(g => g.me && !db.reviews[g.id] && g.end > Date.now() / 1000 - 2 * 86400).slice(0, 5);
+  if (fresh.length && !state.batch && tab() !== 'game') batch(fresh);
+});
