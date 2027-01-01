@@ -1,6 +1,6 @@
 // Loads games from chess.com and reviews from the cloud job, and keeps everything in the browser's database.
 import { API, months as allMonths, toRecord, isMe } from './games.js';
-import { VERSION, parseGame } from './review.js';
+import { parseGame } from './review.js';
 
 const open = new Promise((ok, no) => {
   const r = indexedDB.open('chess-review', 1);
@@ -13,7 +13,7 @@ export const put = (s, k, v) => tx(s, 'readwrite', o => o.put(v, k));
 const all = async s => { try { const [k, v] = await Promise.all([tx(s, 'readonly', o => o.getAllKeys()), tx(s, 'readonly', o => o.getAll())]); return k.map((x, i) => [x, v[i]]); } catch { return []; } };
 
 const json = async (url, opt) => { const r = await fetch(url, opt); if (!r.ok) throw Object.assign(new Error(`${r.status}`), { status: r.status }); return r.json(); };
-export const db = { games: [], byId: new Map(), reviews: {}, solved: new Set(), solvedAt: new Map(), cloudUpdated: null };
+export const db = { games: [], byId: new Map(), reviews: {}, solved: new Set(), solvedAt: new Map(), cloud: new Set(), cloudUpdated: null };
 function index(lists) { for (const g of lists.flat()) if (g.opening === 'Undefined') g.opening = '';
   db.byId = new Map(lists.flat().map(g => [g.id, g])); db.games = [...db.byId.values()].sort((a, b) => b.end - a.end); }
 
@@ -24,7 +24,9 @@ export async function load(onChange, onStatus) {
   index([extra, ...[...cache.values()].map(m => m.games)]);
   const cloud = await json('data/summary.json', { cache: 'no-cache' }).catch(() => ({ games: {} }));
   db.cloudUpdated = cloud.updated || null;
-  for (const [id, r] of [...Object.entries(cloud.games), ...local]) if (r.v === VERSION && (!db.reviews[id] || r.nodes > db.reviews[id].nodes)) db.reviews[id] = r;
+  // The cloud engine is the stronger one, so a review made here only wins with newer rules or a much deeper search.
+  for (const [id, r] of local) db.reviews[id] = r;
+  for (const [id, r] of Object.entries(cloud.games)) { const l = db.reviews[id]; if (!l || (r.v >= l.v && l.nodes < 3 * r.nodes)) { db.reviews[id] = r; db.cloud.add(id); } }
   onChange();
   try {
     const { archives } = await json(`${API}/games/archives`, { cache: 'no-cache' }), urls = allMonths(archives);
@@ -43,13 +45,13 @@ export async function load(onChange, onStatus) {
 }
 
 export async function saveReview(id, slim, packed) {
-  db.reviews[id] = slim;
+  db.reviews[id] = slim; db.cloud.delete(id);
   await Promise.all([put('reviews', id, slim), put('evals', id, packed)]).catch(() => {});
 }
-// Best stored engine output for a game: this device or the cloud, whichever searched deeper.
+// Engine output that belongs to the review in use, from the cloud or from this device.
 export async function loadEvals(id) {
   const local = await get('evals', id);
-  if (local && local.nodes >= (db.reviews[id]?.nodes || 0)) return local;
+  if (local && !db.cloud.has(id)) return local;
   return (await json(`data/evals/${encodeURIComponent(id)}.json`).catch(() => null)) || local || null;
 }
 export async function solve(key) { db.solved.add(key); db.solvedAt.set(key, Date.now()); await put('solved', key, Date.now()).catch(() => {}); }

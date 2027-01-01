@@ -1,8 +1,10 @@
 // Turns engine lines into move labels, accuracy and plain-language explanations. Pure logic: runs in the browser and in Node.
 import { Chess } from '../vendor/chess.js';
 
-export const VERSION = 1; // raise when labels change, so stored reviews are rebuilt
+export const VERSION = 2; // raise when labels change, so stored reviews are rebuilt
 export const LABELS = ['brilliant', 'great', 'best', 'excellent', 'good', 'tricky', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+// Winning chance a move may lose before it drops a label. Fitted on chess.com's own labels, see test/chesscom.
+export const LIMITS = { excellent: 0.02, good: 0.055, inaccuracy: 0.11, mistake: 0.26 };
 export const BAD = new Set(['inaccuracy', 'mistake', 'miss', 'blunder']);
 export const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
@@ -259,7 +261,7 @@ export function review(game, evals, { book = {}, me = null, clocks = [], base = 
     const prev = moves[i - 1], recapture = m.captured && prev?.captured && prev.to === m.to;
     const grab = m.captured ? see(new Chess(m.before), m.to) : 0;
 
-    let label = isBest || after.isCheckmate() ? 'best' : loss < 0.02 ? 'excellent' : loss < 0.05 ? 'good' : loss < 0.1 ? 'inaccuracy' : loss < 0.2 ? 'mistake' : 'blunder';
+    let label = isBest || after.isCheckmate() ? 'best' : Object.keys(LIMITS).find(k => loss < LIMITS[k]) || 'blunder';
     let sac = null;
     if (legal === 1) label = 'forced';
     else if (inBook && loss < 0.1) label = 'book';
@@ -278,7 +280,8 @@ export function review(game, evals, { book = {}, me = null, clocks = [], base = 
       // Still clearly winning without the sacrifice? Then it is just a good move.
       // Giving up only the exchange, or a move no better than calmer ones, needs to be clearly the right choice.
       if (sac && (w2 == null || w2 < 0.93) && !m.promotion && ((sac.square === m.to && sac.g - taken >= 3) || gap >= 0.03)) label = 'brilliant';
-      else if (isBest && gap >= 0.15 && !recapture && grab < 2 && !(before.isCheck() && legal <= 3) && w2 < 0.9 && wBefore > 0.15) label = 'great';
+      // The only good move. Simply taking a loose piece counts only when everything else throws the game away.
+      else if (isBest && gap >= (grab >= 2 ? 0.3 : 0.08) && !recapture && !(before.isCheck() && legal <= 3) && w2 < 0.9 && wBefore > 0.15) label = 'great';
     }
     if (BAD.has(label) && label !== 'inaccuracy' && wAfter >= 0.4 && (prevLoss >= 0.1 || E0[0]?.mate > 0)) label = 'miss';
     // Trap: not the top choice, costs little, and exactly one non-obvious reply holds.

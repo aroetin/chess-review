@@ -5,7 +5,8 @@ import { db, loadEvals, saveReview } from './store.js';
 import { live, pool } from './engine.js';
 import { $, Board, ICON, META, ring, badge, clockText, colour, date, esc, hideTip, knock, showTip, tcName } from './ui.js';
 
-export const NODES = { normal: 300000, deep: 1500000 }, LIVE = 900000;
+// A computer has the power for a more precise standard review than a phone.
+export const NODES = { normal: matchMedia('(pointer: coarse)').matches ? 300000 : 800000, deep: 2500000 }, LIVE = 900000;
 export const book = fetch('vendor/book.json').then(r => r.json()).catch(() => ({}));
 const START = new Chess().fen();
 // Runs the engine over one game and stores the result. Also used for reviewing many games in a row.
@@ -95,7 +96,7 @@ export function reviewView(root, id, ply0) {
       ${['opening', 'middlegame', 'endgame'].filter(p => r.phases.w[p] != null || r.phases.b[p] != null).map(p => row(p[0].toUpperCase() + p.slice(1), c => r.phases[c][p] ?? '')).join('')}
       ${LABELS.map(l => { const [w, b] = L(l); return w + b ? `<tr><th scope="row"><span>${badge(l, true)}${META[l][0]}</span></th><td class="${w ? '' : 'zero'}">${w}</td><td class="${b ? '' : 'zero'}">${b}</td></tr>` : ''; }).join('')}</tbody></table></section>
       <section class="sheet pad"><h2>${ms.length ? 'Moments that decided the game' : 'No big swings in this game'}</h2>${ms.length ? `<div class="moments">${ms.map(m => `<button type="button" data-ply="${m.ply + 1}">${badge(m.label)}<b>${Math.floor(m.ply / 2) + 1}${m.color === 'w' ? '.' : '...'} ${esc(m.san)}</b><small class="dim">${m.label === 'brilliant' ? 'Sound sacrifice' : `${Math.round(m.loss * 100)}% winning chances lost`}</small></button>`).join('')}</div>` : '<p class="dim">Both sides kept the balance, or the result came from the clock.</p>'}
-      <div class="row between" style="margin-top:1.2rem"><span class="dim small">${date(g.end)}, ${esc(tcName(g.tc))}. ${nodes >= 1e6 ? 'Deep' : 'Standard'} analysis, ${Math.round(nodes / 1000).toLocaleString('en')}k positions per move.</span><span class="row">${nodes < NODES.deep ? '<button class="btn" type="button" data-act="deep">Analyse deeper</button>' : ''}${/^https:\/\/(www\.)?chess\.com\//.test(g.url) ? `<a class="btn" href="${esc(g.url)}" target="_blank" rel="noopener">Open on chess.com</a>` : ''}</span></div></section>`;
+      <div class="row between" style="margin-top:1.2rem"><span class="dim small">${date(g.end)}, ${esc(tcName(g.tc))}. ${nodes >= 2e6 ? 'Deep' : 'Standard'} analysis, ${Math.round(nodes / 1000).toLocaleString('en')}k positions per move.</span><span class="row">${nodes < NODES.deep ? '<button class="btn" type="button" data-act="deep">Analyse deeper</button>' : ''}${/^https:\/\/(www\.)?chess\.com\//.test(g.url) ? `<a class="btn" href="${esc(g.url)}" target="_blank" rel="noopener">Open on chess.com</a>` : ''}</span></div></section>`;
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) el('below').querySelectorAll('[data-count]').forEach(t => { const to = +t.dataset.count, t0 = performance.now(); if (to) requestAnimationFrame(function f(now) { const k = Math.min(1, (now - t0) / 900); t.textContent = (to * (1 - (1 - k) ** 3)).toFixed(1); if (k < 1 && !dead) requestAnimationFrame(f); }); });
   }
   function draw(silent) {
