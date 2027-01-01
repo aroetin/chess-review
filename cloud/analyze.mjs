@@ -1,6 +1,6 @@
 // Daily cloud job: fetch new chess.com games, analyse them with Stockfish, save the results as JSON in data/.
 import fs from 'node:fs'; import os from 'node:os'; import { spawn } from 'node:child_process'; import { createInterface } from 'node:readline';
-import { Uci } from '../js/uci.js'; import { API, toRecord } from '../js/games.js'; import { SITE, TIME_CONTROL, TIMEZONE } from '../js/config.js'; import { plan } from '../js/plan.js';
+import { Uci } from '../js/uci.js'; import { API, months, toRecord } from '../js/games.js'; import { SITE, TIME_CONTROL, TIMEZONE } from '../js/config.js'; import { plan } from '../js/plan.js';
 import { VERSION, analyseGame, packEvals, parseGame, parseTc, review, summarise, unpackEvals } from '../js/review.js';
 
 process.env.TZ = TIMEZONE;
@@ -14,6 +14,7 @@ async function get(url) {
   for (let i = 0; ; i++) {
     const r = await fetch(url, { headers: { 'User-Agent': 'chess-review (github.com/aroetin/chess-review)' } });
     if (r.ok) return r.json();
+    if (r.status === 404 && /\/\d{4}\/\d{2}$/.test(url)) return { games: [] }; // no games that month
     if (i === 3 || ![429, 500, 502, 503].includes(r.status)) throw new Error(`${url} answered ${r.status}`);
     await new Promise(ok => setTimeout(ok, 5000 * (i + 1)));
   }
@@ -33,7 +34,7 @@ async function engine() {
 
 fs.mkdirSync(new URL('evals/', dir), { recursive: true });
 const games = [];
-for (const url of (await get(`${base}/games/archives`)).archives.reverse()) games.push(...(await get(url)).games.map(toRecord).filter(Boolean));
+for (const url of months((await get(`${base}/games/archives`)).archives)) games.push(...((await get(url)).games || []).map(toRecord).filter(Boolean));
 // Newest first, and the time control that matters most before the rest.
 games.sort((a, b) => (b.tc === TIME_CONTROL) - (a.tc === TIME_CONTROL) || b.end - a.end);
 const todo = games.filter(g => summary.games[g.id]?.v !== VERSION);
