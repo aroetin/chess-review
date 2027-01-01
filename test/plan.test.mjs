@@ -1,5 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { plan, sans, weekStart } from '../js/plan.js';
+import { months } from '../js/games.js';
 import { LABELS } from '../js/review.js';
 const B = LABELS.indexOf('blunder'), ok = LABELS.indexOf('best'), now = new Date(2027, 0, 6, 12) / 1000; // a Wednesday
 const s = { cap: 0, chk: 0, castle: 0, n: 2 }, ph = { opening: 80, middlegame: null, endgame: null };
@@ -17,3 +18,7 @@ test('too few games, and a first week without history', () => {
   assert.equal(plan(...build(Array.from({ length: 6 }, (_, i) => make('a' + i, now - i, 100))), [], now).settled, false);
 });
 test('moves are read from a chess.com PGN', () => assert.deepEqual(sans('[A "b"]\n\n1. e4 {[%clk 0:04:58]} 1... e5 2. Nf3 1/2-1/2\n'), ['e4', 'e5', 'Nf3']));
+test('the current month is fetched even when chess.com does not list it yet', () => {
+  const b = 'https://api.chess.com/pub/player/x/games/', m = months([b + '2024/06', b + '2026/12'], new Date(Date.UTC(2027, 0, 1)));
+  assert.deepEqual(m, [b + '2027/01', b + '2026/12', b + '2024/06']);
+});
