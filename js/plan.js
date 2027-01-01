@@ -27,8 +27,8 @@ export function habit(list, reviews) {
 export function plan(games, reviews, solved = [], now = Date.now() / 1000) {
   const own = games.filter(g => g.me).sort((a, b) => a.end - b.end), rev = own.filter(g => reviews[g.id]?.m.length);
   if (rev.length < 5) return { ready: false, n: rev.length };
-  const week = weekStart(now), today = dayStart(now), before = rev.filter(g => g.end < week), settled = before.length >= 10;
-  // The focus is fixed for a week, based on the 60 games before it. A plan that changes goal every day trains nothing.
+  const week = weekStart(now), today = dayStart(now), old = week - 90 * 86400, before = rev.filter(g => g.end < week && g.end >= old), settled = before.length >= 10;
+  // The focus is fixed for a week, based on up to 60 games from the 90 days before it: old games say little about today. A plan that changes goal every day trains nothing.
   const base = (settled ? before : rev).slice(-60), B = insights(base, reviews), focus = B.leaks[0];
   const cost = x => (x.n ? x.leaks.find(l => l.key === focus.key)?.me ?? 0 : null);
   const errs = x => (x.n ? LABELS.reduce((s, l, i) => s + (['mistake', 'miss', 'blunder'].includes(l) ? x.me.per[i] : 0), 0) : null);
@@ -42,9 +42,9 @@ export function plan(games, reviews, solved = [], now = Date.now() / 1000) {
   const recent = own.filter(g => g.end > now - 180 * 86400), nth = {}, first = [], later = [];
   for (const g of recent) { const d = dayStart(g.end); nth[d] = (nth[d] || 0) + 1; (nth[d] <= 5 ? first : later).push(g); }
   const long = first.length >= 30 && later.length >= 30 ? { first: score(first), later: score(later) } : null;
-  const weeks = {}; for (const g of rev) (weeks[weekStart(g.end)] ||= []).push(g);
+  const weeks = {}; for (const g of rev) if (g.end >= old) (weeks[weekStart(g.end)] ||= []).push(g);
   return { ready: true, settled, focus, next: B.leaks.filter(l => l !== focus && !l.vague).slice(0, 2), base: line(base), target, week: now_, reached: settled && now_.n >= 8 && now_.cost <= target,
     session: { day: lastDay, ...line(session) }, lesson: lesson.v ? lesson : null, long, limit: long && long.first - long.later >= 3 ? 5 : null,
     played: own.filter(g => g.end >= today).length, solvedToday: solved.filter(t => t / 1000 >= today).length,
-    weeks: Object.entries(weeks).filter(([, gs]) => gs.length >= 3).map(([t, gs]) => ({ t: +t, ...line(gs) })).sort((a, b) => a.t - b.t).slice(-12), habit: habit(rev.slice(-250), reviews) };
+    weeks: Object.entries(weeks).filter(([, gs]) => gs.length >= 3).map(([t, gs]) => ({ t: +t, ...line(gs) })).sort((a, b) => a.t - b.t).slice(-12), habit: habit(rev.filter(g => g.end >= now - 180 * 86400), reviews) };
 }

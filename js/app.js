@@ -8,7 +8,7 @@ import { currentPlan, planView } from './view-plan.js';
 import { practiceView, puzzles } from './view-practice.js';
 import { $, ICON, META, miniBoard, badge, date, esc, hideTip, sound, tcName } from './ui.js';
 
-const app = $('#app'), state = { tc: TIME_CONTROL, side: '', res: '', q: '', show: 40, status: 'Loading', warn: false, batch: null };
+const app = $('#app'), state = { tc: TIME_CONTROL, side: '', res: '', q: '', days: '90', show: 40, status: 'Loading', warn: false, batch: null };
 let view = null;
 const chosen = () => db.games.filter(g => !state.tc || g.tc === state.tc || g.cls === 'added');
 const option = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`;
@@ -19,8 +19,14 @@ function tcFilter() {
 
 const openingOf = g => g.opening || db.reviews[g.id]?.opening.slice(4) || '';
 
+// Insights look at the last 90 days unless there is too little to see.
+const since = d => chosen().filter(g => !d || g.end > Date.now() / 1000 - d * 86400);
+const period = () => (state.days === '90' && !state.picked && since(90).filter(g => db.reviews[g.id]).length < 10 ? '' : state.days);
+const inPeriod = () => since(+period());
+const periodFilter = () => `<select data-f="days" aria-label="Period">${[['90', 'Last 90 days'], ['365', 'Last year'], ['', 'All time']].map(([v, t]) => option(v, t, period())).join('')}</select>`;
+
 function gamesView() {
-  const list = chosen(), own = list.filter(g => g.me), done = own.filter(g => db.reviews[g.id]), latest = own.find(g => g.rating && g.rated), X = insights(own, db.reviews), todo = own.length - done.length, b = state.batch;
+  const list = chosen(), own = list.filter(g => g.me), done = own.filter(g => db.reviews[g.id]), latest = own.find(g => g.rating && g.rated), X = insights(inPeriod(), db.reviews), todo = own.length - done.length, b = state.batch;
   const leak = X.n && X.leaks[0]?.me > 1 ? X.leaks[0] : null;
   app.innerHTML = `<div class="lead"><div><h1>${esc(USER)}${latest ? `, ${latest.rating}` : ''}</h1><p class="dim">${db.games.length ? `${own.length} games, ${done.length} reviewed.` : ''}${leak ? ` Your biggest leak: <a href="#/insights">${leak.title.toLowerCase()}</a>.` : ''}${db.cloudUpdated ? ` Cloud reviews last updated ${new Date(db.cloudUpdated).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : ''}</p></div>
       <div class="row">${X.n >= 5 ? '<a class="btn" href="#/plan">Today\'s training</a>' : ''}<a class="btn" href="#/add">Add a game</a>${b ? '<button class="btn" type="button" data-batch="stop">Stop</button>' : todo ? `<button class="btn main" type="button" data-batch="go">Review newest ${Math.min(20, todo)}</button>` : ''}</div></div>
@@ -71,10 +77,10 @@ function route() {
   document.querySelectorAll('nav a').forEach(x => (x.dataset.tab === (t === 'game' || t === 'add' ? 'games' : t) ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
   const fresh = document.createElement('div');
   if (t === 'games') gamesView(); else if (t === 'add') addView();
-  else { app.replaceChildren(fresh); view = t === 'game' ? reviewView(fresh, a, b === undefined ? undefined : +b) : t === 'practice' ? practiceView(fresh, chosen(), a, b, currentPlan(chosen()).focus?.tags) : t === 'plan' ? planView(fresh, chosen()) : insightsView(fresh, chosen(), tcFilter()); }
+  else { app.replaceChildren(fresh); view = t === 'game' ? reviewView(fresh, a, b === undefined ? undefined : +b) : t === 'practice' ? practiceView(fresh, chosen(), a, b, currentPlan(chosen()).focus?.tags) : t === 'plan' ? planView(fresh, chosen()) : insightsView(fresh, inPeriod(), tcFilter() + periodFilter()); }
 }
 addEventListener('hashchange', () => { route(); scrollTo(0, 0); app.focus({ preventScroll: true }); });
-app.addEventListener('input', e => { const f = e.target.dataset.f; if (!f) return; state[f] = e.target.value; state.show = 40; if (f === 'tc') route(); else rows(); });
+app.addEventListener('input', e => { const f = e.target.dataset.f; if (!f) return; state[f] = e.target.value; state.show = 40; if (f === 'days') state.picked = true; if (f === 'tc' || f === 'days') route(); else rows(); });
 app.addEventListener('click', e => {
   const t = e.target;
   if (t.closest('[data-more]')) { state.show += 60; rows(); }
