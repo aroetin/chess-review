@@ -1,0 +1,55 @@
+// Daily cloud job: fetch new chess.com games, analyse them with Stockfish, save the results as JSON in data/.
+import fs from 'node:fs'; import os from 'node:os'; import { spawn } from 'node:child_process'; import { createInterface } from 'node:readline';
+import { Uci } from '../js/uci.js'; import { API, toRecord } from '../js/games.js'; import { TIME_CONTROL } from '../js/config.js';
+import { VERSION, analyseGame, packEvals, parseGame, parseTc, review, summarise, unpackEvals } from '../js/review.js';
+
+const NODES = +(process.env.NODES || 600000), MINUTES = +(process.env.MINUTES || 60), base = process.env.API || API;
+const dir = new URL('../data/', import.meta.url), evalsFile = id => new URL(`evals/${id}.json`, dir), sumFile = new URL('summary.json', dir);
+const book = JSON.parse(fs.readFileSync(new URL('../vendor/book.json', import.meta.url)));
+const summary = fs.existsSync(sumFile) ? JSON.parse(fs.readFileSync(sumFile)) : { games: {} };
+const deadline = Date.now() + MINUTES * 60000;
+
+async function get(url) {
+  for (let i = 0; ; i++) {
+    const r = await fetch(url, { headers: { 'User-Agent': 'chess-review (github.com/aroetin/chess-review)' } });
+    if (r.ok) return r.json();
+    if (i === 3 || ![429, 500, 502, 503].includes(r.status)) throw new Error(`${url} answered ${r.status}`);
+    await new Promise(ok => setTimeout(ok, 5000 * (i + 1)));
+  }
+}
+const save = () => { summary.updated = new Date().toISOString(); fs.writeFileSync(sumFile, JSON.stringify(summary)); };
+const derive = (g, game, evals, nodes) => summarise(g.id, nodes, game, review(game, evals, { book, me: g.me, clocks: game.clocks, ...parseTc(g.tc) }));
+
+async function engine() {
+  const p = spawn(process.env.STOCKFISH || 'stockfish', { stdio: ['pipe', 'pipe', 'inherit'] });
+  p.on('exit', code => { if (code) { console.error(`Stockfish stopped with code ${code}`); process.exit(1); } });
+  p.on('error', e => { console.error('Could not start Stockfish:', e.message); process.exit(1); });
+  const e = new Uci(c => p.stdin.write(c + '\n'));
+  createInterface({ input: p.stdout }).on('line', l => e.feed(l));
+  await e.init({ Hash: 128, Threads: 1 }); e.quit = () => p.stdin.end('quit\n');
+  return e;
+}
+
+fs.mkdirSync(new URL('evals/', dir), { recursive: true });
+const games = [];
+for (const url of (await get(`${base}/games/archives`)).archives.reverse()) games.push(...(await get(url)).games.map(toRecord).filter(Boolean));
+// Newest first, and the time control that matters most before the rest.
+games.sort((a, b) => (b.tc === TIME_CONTROL) - (a.tc === TIME_CONTROL) || b.end - a.end);
+const todo = games.filter(g => summary.games[g.id]?.v !== VERSION);
+console.log(`${games.length} games found, ${todo.length} to do`);
+
+const pool = todo.length ? await Promise.all(Array.from({ length: os.availableParallelism() }, engine)) : [];
+let done = 0;
+for (const g of todo) {
+  if (Date.now() > deadline) break;
+  try {
+    const game = parseGame(g.pgn), old = fs.existsSync(evalsFile(g.id)) ? JSON.parse(fs.readFileSync(evalsFile(g.id))) : null;
+    const evals = old ? unpackEvals(old.e) : await analyseGame(game, pool, { nodes: NODES });
+    if (!old) fs.writeFileSync(evalsFile(g.id), JSON.stringify({ nodes: NODES, e: packEvals(evals) }));
+    summary.games[g.id] = derive(g, game, unpackEvals(packEvals(evals)), old?.nodes || NODES);
+    if (++done % 20 === 0) { save(); console.log(`${done}/${todo.length}`); }
+  } catch (e) { console.error(`Skipped ${g.url}: ${e.message}`); }
+}
+pool.forEach(e => e.quit());
+save();
+console.log(`Analysed ${done} games, ${todo.length - done} left for the next run`);
