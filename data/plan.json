@@ -1,13 +1,13 @@
 {
- "made": "01/01/2027, 22:35:46",
- "rating": 743,
- "gamesPlayedToday": 7,
+ "made": "02/01/2027, 00:14:00",
+ "rating": 758,
+ "gamesPlayedToday": 0,
  "focus": {
   "title": "Slow development",
   "rule": "In the first ten moves, give every minor piece one move, castle, and connect the rooks before you move anything twice.",
   "unit": "winning chances lost per game, in %, lower is better",
   "start": 13.154545454545454,
-  "thisWeek": 17.276595744680854,
+  "thisWeek": 17.230188679245288,
   "target": 9.86590909090909,
   "reached": false
  },
@@ -23,19 +23,19 @@
   "errs": 4.181818181818182
  },
  "week": {
-  "n": 47,
-  "score": 36.17021276595745,
-  "acc": 75.53829787234044,
-  "cost": 17.276595744680854,
-  "errs": 4.382978723404255
+  "n": 53,
+  "score": 39.62264150943396,
+  "acc": 75.43962264150943,
+  "cost": 17.230188679245288,
+  "errs": 4.415094339622641
  },
  "lastSession": {
   "day": "Friday, 1 January 2027",
-  "n": 7,
-  "score": 78.57142857142857,
-  "acc": 79.75714285714285,
-  "cost": 9.942857142857145,
-  "errs": 2.4285714285714284
+  "n": 13,
+  "score": 73.07692307692307,
+  "acc": 77.40769230769232,
+  "cost": 13.138461538461538,
+  "errs": 3.4615384615384612
  },
  "lesson": {
   "opponent": "Upadhyaya4",
