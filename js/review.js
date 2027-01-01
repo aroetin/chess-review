@@ -1,7 +1,7 @@
 // Turns engine lines into move labels, accuracy and plain-language explanations. Pure logic: runs in the browser and in Node.
 import { Chess } from '../vendor/chess.js';
 
-export const VERSION = 3; // raise when labels change, so stored reviews are rebuilt
+export const VERSION = 4; // raise when labels change, so stored reviews are rebuilt
 export const LABELS = ['brilliant', 'great', 'best', 'excellent', 'good', 'tricky', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 // Points (see below) a move may lose before it drops a label. Fitted on chess.com's own labels, see test/chesscom.
 export const LIMITS = { excellent: 0.025, good: 0.055, inaccuracy: 0.11, mistake: 0.3 };
@@ -199,6 +199,15 @@ function positional(before, after, m, phase, best) {
   return ['positional', 'Nothing is lost right away, but the position gets worse'];
 }
 
+// In a decided game winning chances hardly move, whatever you lose. This finds moves that still give away a piece and at
+// least two pawns more than the best move would have. chess.com labels those by winning chances alone.
+function giveaway(m, E0, E1, wBefore, wAfter) {
+  const [a, b] = [E0[0], E1[0]];
+  if (a.cp == null || b.cp == null || a.cp + b.cp < 200 || (wBefore > 0.15 && wAfter < 0.85)) return null;
+  const hit = tactic(m.after, b.pv);
+  return hit && hit.value - (m.captured ? VAL[m.captured] : 0) >= 2 ? { ...hit, label: a.cp + b.cp >= 300 ? 'mistake' : 'inaccuracy' } : null;
+}
+
 function explain(x) {
   const { label, loss, fenBefore, fenAfter, before, after, m, E0, E1, wBefore, wAfter, who, phase, sac } = x;
   const v = voice(who), best = E0[0]?.pv?.[0], bestSan = best ? sanOf(fenBefore, best) : '', reply = E1[0];
@@ -211,11 +220,9 @@ function explain(x) {
     const hold = sanOf(fenAfter, E1[0].pv[0]);
     return { tag: '', text: `A trap. Only ${hold} is a good answer; anything else drops ${v.o} from ${pct(win(E1[0]))} to ${pct(win(E1[1]))} or lower. The engine slightly prefers ${bestSan}.` };
   }
+  if (x.given) return { tag: '', text: `${wBefore < 0.5 ? `${v.s} ${who === 'you' ? 'were' : 'was'} already losing` : `${v.s} ${who === 'you' ? 'are' : 'is'} still winning`}, but this gives away more than needed: ${sanOf(fenAfter, reply.pv[0])} ${x.given.text}. Better was ${bestSan}.`, squares: x.given.squares };
   if (!BAD.has(label)) {
     if (label === 'best') return { tag: '', text: x.recapture ? `Takes back on ${m.to}, the best move here.` : idea ? `The best move: it ${idea.text}.` : 'The best move in the position.', squares: idea?.squares };
-    // The label follows winning chances, so in a decided game even losing a piece can be 'excellent'. Say so.
-    const hit = E0[0].cp != null && reply.cp != null && E0[0].cp + reply.cp >= 200 && (wBefore < 0.15 || wAfter > 0.85) ? tactic(fenAfter, reply.pv) : null;
-    if (hit && hit.value - (m.captured ? VAL[m.captured] : 0) >= 2) return { tag: '', text: `${wBefore < 0.15 ? `${v.s} ${who === 'you' ? 'were' : 'was'} already losing` : `${v.s} ${who === 'you' ? 'are' : 'is'} still clearly winning`}, so this hardly changes the winning chances. That is all the label measures. The move itself is a mistake: ${sanOf(fenAfter, reply.pv[0])} ${hit.text}. Better was ${bestSan}.`, squares: hit.squares };
     return { tag: '', text: `${label === 'excellent' ? 'Almost as strong as' : 'Solid, though a little less precise than'} ${bestSan}${idea && loss > 0.01 ? `, which ${idea.text}` : ''}.` };
   }
   if (idea && x.canRetake) idea.text = `takes back on ${best.slice(2, 4)}`;
@@ -304,17 +311,19 @@ export function review(game, evals, { book = {}, me = null, clocks = [], base = 
       // The only good move. Simply taking a loose piece counts only when everything else throws the game away.
       else if (isBest && gap >= (grab >= 2 ? 0.3 : 0.08) && !recapture && !(before.isCheck() && (legal <= 3 || !m.captured)) && w2 < 0.9 && wBefore > 0.15) label = 'great';
     }
+    const given = ['excellent', 'good'].includes(label) ? giveaway(m, E0, E1, wBefore, wAfter) : null;
+    if (given) label = given.label;
     // The opponent had just gone wrong, and this only gives (part of) that back.
     const gift = prevCost >= 0.1, was = i ? 1 - win(evals[i - 1][0]) : 1;
-    if ((label === 'mistake' || label === 'blunder') && ((gift || E0[0]?.mate > 0) && wAfter >= 0.4 || gift && wAfter > was)) label = 'miss';
+    if (!given && (label === 'mistake' || label === 'blunder') && ((gift || E0[0]?.mate > 0) && wAfter >= 0.4 || gift && wAfter > was)) label = 'miss';
     // Trap: not the top choice, costs little, and exactly one non-obvious reply holds.
-    if (['excellent', 'good', 'inaccuracy'].includes(label) && !isBest && !recapture && loss < 0.08 && E1[1] && wAfter >= 0.25 && !after.isCheck()) {
+    if (!given && ['excellent', 'good', 'inaccuracy'].includes(label) && !isBest && !recapture && loss < 0.08 && E1[1] && wAfter >= 0.25 && !after.isCheck()) {
       const r = E1[0].pv[0], replies = after.moves().length, hold = win(E1[0]), rest = win(E1[1]);
       const obvious = after.get(r.slice(2, 4)) && (r.slice(2, 4) === m.to || see(new Chess(m.after), r.slice(2, 4)) >= 1);
       if (replies > 3 && hold - rest >= 0.12 && rest < 0.48 && !obvious) label = 'tricky';
     }
     const who = me ? (me === m.color ? 'you' : 'opponent') : m.color === 'w' ? 'White' : 'Black';
-    const ex = explain({ label, loss, fenBefore: m.before, fenAfter: m.after, before, after, m, E0, E1, wBefore, wAfter, who, phase, sac, recapture, canRetake: !!prev?.captured && E0[0]?.pv?.[0]?.slice(2, 4) === prev.to, opening: inBook ? (name ? name.slice(4) : '') : '' });
+    const ex = explain({ label, given, loss, fenBefore: m.before, fenAfter: m.after, before, after, m, E0, E1, wBefore, wAfter, who, phase, sac, recapture, canRetake: !!prev?.captured && E0[0]?.pv?.[0]?.slice(2, 4) === prev.to, opening: inBook ? (name ? name.slice(4) : '') : '' });
     let spent = null, left = null;
     if (clocks[i] != null) { left = clocks[i]; spent = Math.max(0, Math.round((clk[m.color] - left + inc) * 10) / 10); clk[m.color] = left; }
     let text = ex.text;
