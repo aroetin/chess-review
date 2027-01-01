@@ -1,0 +1,37 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { Chess } from '../vendor/chess.js';
+import { see, tactic, winOfCp, gameAccuracy, review, parseGame, packEvals, unpackEvals, summarise, parseTc } from '../js/review.js';
+
+test('win curve and accuracy', () => {
+  assert.equal(winOfCp(0), 0.5); assert.ok(winOfCp(100) > 0.58 && winOfCp(100) < 0.6);
+  const a = gameAccuracy([.5, .5, .5, .5, .5], [0, 0, 0, 0]); assert.equal(a.w, 100);
+  const b = gameAccuracy([.5, .1, .1, .1, .1], [.4, 0, 0, 0]); assert.ok(b.w < b.b);
+});
+test('exchange: defended, undefended and pinned defender', () => {
+  assert.equal(see(new Chess('4k3/8/8/3n4/8/8/3R4/4K3 w - - 0 1'), 'd5'), 3);
+  assert.equal(see(new Chess('4k3/8/2p5/3n4/8/8/3R4/4K3 w - - 0 1'), 'd5'), 0);
+  // the e6 pawn is pinned to the king by the rook on e1, so it cannot recapture on d5
+  assert.equal(see(new Chess('4k3/8/4p3/3n4/8/8/3R4/K3R3 w - - 0 1'), 'd5'), 3);
+});
+test('tactics get the right name', () => {
+  assert.equal(tactic('r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1', ['b5c7', 'e8d7', 'c7a8']).type, 'fork');
+  assert.equal(tactic('4k3/8/8/3n4/8/8/3R4/4K3 w - - 0 1', ['d2d5']).type, 'capture');
+  assert.equal(tactic('6k1/5ppp/8/8/8/8/8/4R1K1 w - - 0 1', ['e1e8']).type, 'mate');
+  assert.equal(tactic('4q3/8/8/4k3/8/8/8/K2R4 w - - 0 1', ['d1e1', 'e5d6', 'e1e8']).type, 'skewer');
+});
+test('a hung queen is a blunder, the reply that ignores it is a miss', () => {
+  const g = parseGame('1. e4 e5 2. Qh5 Nc6 3. Qxe5+ Be7 *');
+  const L = (cp, pv) => [{ cp, mate: null, pv }, { cp: cp - 300, mate: null, pv: ['a2a3'] }];
+  const ev = [L(30, ['e2e4']), L(-30, ['e7e5']), L(30, ['g1f3']), L(20, ['b8c6']), L(-20, ['f1c4']), L(800, ['c6e5']), L(-20, ['e5f4'])];
+  const r = review(g, ev, { me: 'w' });
+  assert.equal(r.moves[4].label, 'blunder'); assert.equal(r.moves[4].tag, 'hung'); assert.match(r.moves[4].text, /Nxe5/);
+  assert.equal(r.moves[5].label, 'miss'); assert.equal(r.moves[5].tag, 'missedCapture');
+});
+test('clocks, storage round trip', () => {
+  const g = parseGame('[TimeControl "300"]\n\n1. e4 {[%clk 0:04:58.1]} 1... e5 {[%clk 0:04:59]} 2. Nf3 {[%clk 0:04:50.1]} *');
+  const ev = Array.from({ length: 4 }, () => [{ cp: 10, mate: null, pv: ['e2e4', 'e7e5'] }]);
+  const r = review(g, ev, { clocks: g.clocks, ...parseTc('300') });
+  assert.deepEqual(r.moves.map(m => m.spent), [1.9, 1, 8]);
+  assert.deepEqual(unpackEvals(packEvals(ev)), ev);
+  assert.equal(summarise('1', 1, g, r).m.length, 3);
+});
