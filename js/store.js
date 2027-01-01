@@ -1,5 +1,5 @@
 // Loads games from chess.com and reviews from the cloud job, and keeps everything in the browser's database.
-import { API, merged, months as allMonths, toRecord, isMe } from './games.js';
+import { API, longId, merged, months as allMonths, toRecord, isMe } from './games.js';
 import { parseGame } from './review.js';
 
 const open = new Promise((ok, no) => {
@@ -13,7 +13,7 @@ export const put = (s, k, v) => tx(s, 'readwrite', o => o.put(v, k));
 const all = async s => { try { const [k, v] = await Promise.all([tx(s, 'readonly', o => o.getAllKeys()), tx(s, 'readonly', o => o.getAll())]); return k.map((x, i) => [x, v[i]]); } catch { return []; } };
 
 const json = async (url, opt) => { const r = await fetch(url, opt); if (!r.ok) throw Object.assign(new Error(`${r.status}`), { status: r.status }); return r.json(); };
-export const db = { games: [], byId: new Map(), reviews: {}, solved: new Set(), solvedAt: new Map(), cloud: new Set(), cloudUpdated: null };
+export const db = { games: [], byId: new Map(), reviews: {}, solved: new Set(), solvedAt: new Map(), cloud: new Set(), cloudUpdated: null, renamed: new Map() };
 function index(lists) { for (const g of lists.flat()) if (g.opening === 'Undefined') g.opening = '';
   db.byId = new Map(lists.flat().map(g => [g.id, g])); db.games = [...db.byId.values()].sort((a, b) => b.end - a.end); }
 
@@ -21,15 +21,25 @@ const cache = new Map(); let extra = [], ready = false; // months from chess.com
 const reindex = () => index([extra, ...[...cache.values()].map(m => m.games)]);
 async function fetchMonth(url, newest) {
   let games = (await json(url, { cache: 'no-cache' }).catch(e => { if (e.status === 404) return { games: [] }; throw e; })).games.map(toRecord).filter(Boolean);
-  if (newest) { const r = await fetch(`${url}/pgn`, { cache: 'no-cache' }).catch(() => null); if (r?.ok) games = merged(games, await r.text()); }
+  if (newest) { const r = await fetch(`${url}/pgn`, { cache: 'no-cache' }).catch(() => null); if (r?.ok) games = merged(games, await r.text()); await adopt(games); }
   cache.set(url, { at: Date.now(), games }); await put('months', url, cache.get(url)).catch(() => {});
+}
+// A game reviewed under its long id keeps that review once chess.com's normal list gives the short one.
+async function adopt(games) {
+  for (const g of games) {
+    const old = longId(g.pgn); if (!old || old === g.id || !db.reviews[old]) continue;
+    db.renamed.set(old, g.id);
+    if (db.reviews[g.id]) continue;
+    const ev = await get('evals', old); if (ev) await saveReview(g.id, db.reviews[old], ev);
+    for (const [k, t] of db.solvedAt) if (k.startsWith(`${old}/`)) { const n = g.id + k.slice(old.length); db.solved.add(n); db.solvedAt.set(n, t); await put('solved', n, t).catch(() => {}); }
+  }
 }
 // Looks for games played since the page was opened. True when something new came in.
 export async function checkNew() {
   if (!ready) return false;
-  const n = db.byId.size;
+  const ids = new Set(db.byId.keys());
   try { await fetchMonth(allMonths([...cache.keys()].sort().reverse())[0], true); } catch { return false; } // offline: the next check tries again
-  reindex(); return db.byId.size > n;
+  reindex(); return [...db.byId.keys()].some(k => !ids.has(k));
 }
 
 export async function load(onChange, onStatus) {

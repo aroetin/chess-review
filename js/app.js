@@ -73,7 +73,7 @@ const parts = () => location.hash.replace(/^#\//, '').split('/');
 const tab = () => ({ insights: 'insights', practice: 'practice', plan: 'plan', game: 'game', add: 'add' })[parts()[0]] || 'games';
 function route() {
   view?.destroy?.(); view = null; hideTip();
-  const [, a, b] = parts(), t = tab(); app.dataset.tab = t;
+  const [, a0, b] = parts(), a = db.renamed.get(a0) || a0, t = tab(); app.dataset.tab = t;
   document.querySelectorAll('nav a').forEach(x => (x.dataset.tab === (t === 'game' || t === 'add' ? 'games' : t) ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
   const fresh = document.createElement('div');
   if (t === 'games') gamesView(); else if (t === 'add') addView();
