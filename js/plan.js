@@ -43,7 +43,7 @@ export function plan(games, reviews, solved = [], now = Date.now() / 1000) {
   for (const g of recent) { const d = dayStart(g.end); nth[d] = (nth[d] || 0) + 1; (nth[d] <= 5 ? first : later).push(g); }
   const long = first.length >= 30 && later.length >= 30 ? { first: score(first), later: score(later) } : null;
   const weeks = {}; for (const g of rev) (weeks[weekStart(g.end)] ||= []).push(g);
-  return { ready: true, settled, focus, next: B.leaks.slice(1, 3), base: line(base), target, week: now_, reached: settled && now_.n >= 8 && now_.cost <= target,
+  return { ready: true, settled, focus, next: B.leaks.filter(l => l !== focus && !l.vague).slice(0, 2), base: line(base), target, week: now_, reached: settled && now_.n >= 8 && now_.cost <= target,
     session: { day: lastDay, ...line(session) }, lesson: lesson.v ? lesson : null, long, limit: long && long.first - long.later >= 3 ? 5 : null,
     played: own.filter(g => g.end >= today).length, solvedToday: solved.filter(t => t / 1000 >= today).length,
     weeks: Object.entries(weeks).filter(([, gs]) => gs.length >= 3).map(([t, gs]) => ({ t: +t, ...line(gs) })).sort((a, b) => a.t - b.t).slice(-12), habit: habit(rev.slice(-250), reviews) };

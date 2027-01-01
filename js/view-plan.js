@@ -13,7 +13,7 @@ export function planView(root, games) {
   const step = (done, title, text, act = '') => `<li class="${done ? 'done' : ''}"><span class="tick" role="img" aria-label="${done ? 'Done' : 'To do'}"></span><div><h3>${title}</h3><p>${text}</p></div>${act}</li>`;
   const max = Math.max(P.base.cost, P.week.cost || 0, 1e-9), bar = (name, v, c, extra = '') => `<div class="pbar"><span>${name}</span><div class="h"><i style="--c:${c};--v:${v / max}"></i>${f1(v)}%${extra}</div></div>`;
   const delta = (v, b, up) => { if (v == null || b == null) return ''; const d = v - b; return Math.abs(d) < 0.05 ? '' : ` <span class="${d > 0 === up ? 'up' : 'down'}">${d > 0 ? '+' : ''}${f1(d)}</span>`; };
-  const S = P.session, verdict = !P.settled ? 'This is your starting point. From Monday the plan measures every week against it.' : !P.week.n ? 'No reviewed games this week yet. Play a few and your progress shows up here.'
+  const S = P.session, verdict = !P.settled ? 'This is your starting point. Once 10 games from before this week are reviewed, the plan measures every week against it.' : !P.week.n ? 'No reviewed games this week yet. Play a few and your progress shows up here.'
     : P.reached ? `Target reached. Keep it up until Monday, then the plan moves on${P.next[0] ? `, probably to ${P.next[0].title.toLowerCase()}` : ''}.` : P.week.cost < P.base.cost * 0.95 ? 'You are improving. Keep using the rule in every game.' : P.week.cost <= P.base.cost * 1.05 ? 'No change yet. Say the rule to yourself before every move today.' : 'It got worse this week. Play fewer games today and do the puzzles first.';
   const nextDay = new Date(weekStart(Date.now() / 1000) * 1000); nextDay.setDate(nextDay.getDate() + 7);
 

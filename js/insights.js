@@ -14,7 +14,7 @@ export const LEAKS = {
   development: { tags: ['development'], title: 'Slow development', tip: 'In the first ten moves, give every minor piece one move, castle, and connect the rooks before you move anything twice.' },
   endgame: { tags: ['endgame', 'promotion'], title: 'Endgame technique', tip: 'Bring the king to the centre, put rooks behind passed pawns, and count pawn races before trading the last pieces.' },
   trades: { tags: ['trade'], title: 'Trades that help the other side', tip: 'Before you trade, compare the piece you give with the piece you get. Trade when you are ahead and keep tension when you are behind.' },
-  positional: { tags: ['positional'], title: 'Quiet moves that drift', tip: 'With nothing forcing on the board, find your worst placed piece and improve it.' },
+  positional: { tags: ['positional'], title: 'Quiet moves that drift', vague: true, tip: 'With nothing forcing on the board, find your worst placed piece and improve it.' },
 };
 const BYTAG = Object.fromEntries(Object.entries(LEAKS).flatMap(([k, v]) => v.tags.map(t => [t, k])));
 const avg = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
@@ -78,7 +78,7 @@ export function insights(games, reviews) {
     (r.style.queens && r.style.queens <= 20 ? queens.early : queens.late).push(g);
     const mv = Math.ceil(r.m.length / 2); length[mv < 25 ? 'Under 25 moves' : mv <= 40 ? '25 to 40 moves' : 'Over 40 moves'].push(g);
   }
-  const leaks = Object.entries(LEAKS).map(([k, v]) => ({ key: k, ...v, me: S.me.leaks[k].loss / n, opp: S.opp.leaks[k].loss / n, count: S.me.leaks[k].n, examples: S.me.leaks[k].ex.sort((a, b) => b.loss - a.loss).slice(0, 5) })).filter(l => l.count || l.opp).sort((a, b) => 2 * b.me - b.opp - (2 * a.me - a.opp)); // cost, plus how much worse than the opponents
+  const leaks = Object.entries(LEAKS).map(([k, v]) => ({ key: k, ...v, me: S.me.leaks[k].loss / n, opp: S.opp.leaks[k].loss / n, count: S.me.leaks[k].n, examples: S.me.leaks[k].ex.sort((a, b) => b.loss - a.loss).slice(0, 5) })).filter(l => l.count || l.opp).sort((a, b) => !!a.vague - !!b.vague || 2 * b.me - b.opp - (2 * a.me - a.opp)); // what can be trained first, then cost plus how much worse than the opponents
   const acc = list.map(({ g, r }) => ({ t: g.end, v: r.acc[g.me], id: g.id })).filter(x => x.v != null), cut = Math.min(20, Math.floor(acc.length / 2));
   const pace = s => avg(s.early), force = s => (s.moves ? (100 * (s.cap + s.chk)) / s.moves : null);
   const view = s => ({ moves: s.moves, per: s.labels.map(x => x / n), phase: s.phase.map(avg), clock: s.clock.map(c => ({ n: c.n, rate: c.n >= 20 ? (100 * c.err) / c.n : null })), pace: pace(s), force: force(s), castle: avg(s.castle), never: (100 * s.never) / n, rushed: s.timed ? (100 * s.rushed) / s.timed : null });
