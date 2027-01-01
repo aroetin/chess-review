@@ -1,6 +1,6 @@
 import { USER, TIME_CONTROL } from './config.js';
 import { BAD, LABELS, parseGame } from './review.js';
-import { addPgn, db, load } from './store.js';
+import { addPgn, checkNew, db, load } from './store.js';
 import { insights } from './insights.js';
 import { reviewView, runReview } from './view-review.js';
 import { insightsView } from './view-insights.js';
@@ -94,8 +94,13 @@ snd.onclick = () => { sound.set(!sound.get()); paint(); }; paint();
 let queued = false;
 const refresh = () => { if (queued) return; queued = true; setTimeout(() => { queued = false; if (app.contains(document.activeElement) && document.activeElement.matches('input,select,textarea')) { if (tab() === 'games') rows(); return; } if (tab() === 'games' || tab() === 'insights' || tab() === 'plan' || view?.waiting) route(); }, 250); };
 route();
-load(refresh, (s, warn) => { state.status = s; state.warn = !!warn; refresh(); }).then(() => {
-  // Games from the last two days are reviewed right away, so a game just played is ready to look at.
+// Games from the last two days are reviewed right away, so a game just played is ready to look at.
+const reviewFresh = () => {
   const fresh = db.games.filter(g => g.me && !db.reviews[g.id] && g.end > Date.now() / 1000 - 2 * 86400).slice(0, 5);
   if (fresh.length && !state.batch && tab() !== 'game') batch(fresh);
-});
+};
+load(refresh, (s, warn) => { state.status = s; state.warn = !!warn; refresh(); }).then(reviewFresh);
+// An open tab keeps up: it looks for new games when you come back to it and every minute while it is in view.
+let checked = Date.now();
+const look = async () => { if (document.hidden || Date.now() - checked < 15000) return; checked = Date.now(); if (await checkNew()) refresh(); reviewFresh(); };
+addEventListener('focus', look); document.addEventListener('visibilitychange', look); setInterval(look, 60000);
