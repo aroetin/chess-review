@@ -14,11 +14,13 @@ Free chess game review for the chess.com account set in `js/config.js`. Every mo
 | Label | Rule |
 |---|---|
 | Best | the engine's first choice |
-| Excellent / Good / Inaccuracy / Mistake / Blunder | loses under 2 / 5 / 10 / 20 / more than 20 points of winning chance |
+| Excellent / Good / Inaccuracy / Mistake / Blunder | loses under 2 / 5.5 / 11 / 26 / more than 26 points of winning chance |
 | Brilliant | gives up a piece that cannot be won straight back, and it works |
 | Great | the only move that keeps the result, and not an obvious one |
 | Miss | does not punish the opponent's mistake, or misses a forced mate |
 | Tricky | not the top choice, but only one hard to see reply holds |
+
+The limits are fitted on games with known chess.com labels (`test/chesscom`).
 
 Accuracy uses Lichess' published formula, so numbers differ a little from chess.com.
 
